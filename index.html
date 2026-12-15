@@ -1,0 +1,3434 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Shohag Shop — Customer due tracker</title>
+  <link rel="icon" href="favicon.ico" type="image/x-icon">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <meta name="theme-color" content="#0B6E4F">
+  <meta name="color-scheme" content="light dark">
+  <script>
+    window.__deferredInstallPrompt = null;
+    window.addEventListener("beforeinstallprompt", function (e) {
+      e.preventDefault();
+      window.__deferredInstallPrompt = e;
+    });
+    (function () {
+      try {
+        var saved = localStorage.getItem("shohag_due_theme");
+        var scheme = (saved === "light" || saved === "dark") ? saved : "light dark";
+        var meta = document.querySelector('meta[name="color-scheme"]');
+        if (meta) meta.content = scheme;
+        var prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+        var isDark = saved === "dark" ? true : (saved === "light" ? false : prefersDark);
+        document.documentElement.setAttribute("data-bs-theme", isDark ? "dark" : "light");
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link
+    href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
+    rel="stylesheet"
+    integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH"
+    crossorigin="anonymous"
+    referrerpolicy="no-referrer"
+  >
+  <link
+    href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css"
+    rel="stylesheet"
+    integrity="sha384-XGjxtQfXaH2tnPFa9x+ruJTuLE3Aa6LhHSWRr1XeTyhezb4abCG4ccI5AkVDxqC+"
+    crossorigin="anonymous"
+    referrerpolicy="no-referrer"
+  >
+  <script
+    src="https://unpkg.com/vue@3.5.47/dist/vue.global.prod.js"
+    integrity="sha384-W2ojk88ZUPvbiuvpgICaVwPJaPCQ75znd7mMIK7bXKpHI77z7qd+ExTAvIcuXJug"
+    crossorigin="anonymous"
+    referrerpolicy="no-referrer"
+    fetchpriority="high"
+    defer
+  ></script>
+  <style>
+    :root {
+      color-scheme: light dark;
+      accent-color: var(--accent-brand);
+      --bg-canvas: light-dark(#EEF1F4, #0E1513);
+      --bg-sheet: light-dark(#FFFFFF, #16201D);
+      --bg-subtle: light-dark(#F6F8F7, #1C2925);
+      --ink-primary: light-dark(#0F241D, #ECF3F0);
+      --ink-muted: light-dark(#52635D, #98ADA6);
+      --accent-brand: light-dark(#0B6E4F, #34B387);
+      --accent-btn-bg: light-dark(#0B6E4F, #15805D);
+      --accent-btn-hover: light-dark(#095A40, #1A966E);
+      --accent-soft: light-dark(#E3F2EC, #132B24);
+      --border-line: light-dark(#D5DDD9, #283A34);
+      --divider-row: light-dark(#EEF2F0, #21312C);
+      --warn-ink: light-dark(#B45309, #F59E0B);
+      --warn-soft: light-dark(#FEF3C7, #2D2312);
+      --danger-ink: light-dark(#B42318, #F97066);
+      --danger-soft: light-dark(#FEF3F2, #2E1918);
+      --shadow-color: light-dark(rgba(15, 36, 29, 0.06), rgba(0, 0, 0, 0.35));
+      --sheet-shadow: 0 2px 14px var(--shadow-color);
+      --bs-body-font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --bs-body-color: var(--ink-primary);
+      --bs-body-bg: var(--bg-canvas);
+      --bs-primary: var(--accent-brand);
+      --bs-border-color: var(--border-line);
+    }
+
+    :root:has(> head > meta[name="color-scheme"][content="dark"]) {
+      color-scheme: dark;
+    }
+
+    :root:has(> head > meta[name="color-scheme"][content="light"]) {
+      color-scheme: light;
+    }
+
+    [v-cloak] {
+      display: none;
+    }
+
+    html,
+    body {
+      min-height: 100%;
+      background-color: var(--bg-canvas);
+      color: var(--ink-primary);
+      -webkit-font-smoothing: antialiased;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      font-size-adjust: from-font;
+      padding: max(10px, env(safe-area-inset-top)) 10px calc(88px + env(safe-area-inset-bottom));
+    }
+
+    .tabular {
+      font-variant-numeric: tabular-nums;
+    }
+
+    .app-shell {
+      width: 100%;
+      max-width: 480px;
+      margin-inline: auto;
+      background-color: var(--bg-sheet);
+      border: 1px solid var(--border-line);
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow: var(--sheet-shadow);
+    }
+
+    .sheet-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--border-line);
+    }
+
+    .brand-badge {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      background-color: var(--accent-soft);
+      color: var(--accent-brand);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 18px;
+      flex-shrink: 0;
+    }
+
+    .brand-title {
+      font-size: 1.0625rem;
+      font-weight: 700;
+      letter-spacing: -0.015em;
+      line-height: 1.2;
+      margin: 0;
+    }
+
+    .brand-subtitle {
+      font-size: 0.75rem;
+      color: var(--ink-muted);
+      line-height: 1.3;
+    }
+
+    .btn-header-icon {
+      min-width: 40px;
+      height: 40px;
+      padding: 0 10px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      border-radius: 10px;
+      border: 1px solid var(--border-line);
+      background-color: var(--bg-sheet);
+      color: var(--ink-primary);
+      font-size: 0.8125rem;
+      font-weight: 600;
+    }
+
+    .btn-header-icon:hover {
+      background-color: var(--bg-subtle);
+      color: var(--ink-primary);
+    }
+
+    .btn-header-icon.is-active {
+      background-color: var(--accent-soft);
+      border-color: var(--accent-brand);
+      color: var(--accent-brand);
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    .spin-icon {
+      display: inline-block;
+      animation: spin 0.9s linear infinite;
+    }
+
+    .sync-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 999px;
+      display: inline-block;
+      flex-shrink: 0;
+    }
+
+    .sync-dot-local { background-color: var(--ink-muted); }
+    .sync-dot-ok { background-color: var(--accent-brand); }
+    .sync-dot-pending { background-color: var(--warn-ink); }
+    .sync-dot-error { background-color: var(--danger-ink); }
+
+    /* Hero Summary */
+    .hero-summary {
+      padding: 16px;
+      background-color: var(--bg-subtle);
+      border-bottom: 1px solid var(--border-line);
+    }
+
+    .hero-label {
+      font-size: 0.8125rem;
+      font-weight: 600;
+      color: var(--ink-muted);
+    }
+
+    .hero-amount {
+      font-size: 2rem;
+      font-weight: 700;
+      letter-spacing: -0.025em;
+      line-height: 1.1;
+      color: var(--ink-primary);
+      margin-top: 4px;
+    }
+
+    .hero-meta {
+      font-size: 0.8125rem;
+      color: var(--ink-muted);
+      margin-top: 4px;
+    }
+
+    .progress-track {
+      height: 8px;
+      width: 100%;
+      border-radius: 999px;
+      background-color: var(--border-line);
+      overflow: hidden;
+      margin-top: 12px;
+    }
+
+    .progress-fill {
+      height: 100%;
+      border-radius: 999px;
+      background-color: var(--accent-brand);
+      transition: width 0.25s ease;
+    }
+
+    .metric-strip {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+      margin-top: 14px;
+    }
+
+    .metric-cell {
+      background-color: var(--bg-sheet);
+      border: 1px solid var(--border-line);
+      border-radius: 10px;
+      padding: 9px 10px;
+      text-align: left;
+    }
+
+    .metric-cell-btn {
+      cursor: pointer;
+      width: 100%;
+    }
+
+    .metric-cell-btn:hover {
+      border-color: var(--danger-ink);
+    }
+
+    .metric-cell-label {
+      font-size: 0.72rem;
+      color: var(--ink-muted);
+      font-weight: 500;
+      display: block;
+    }
+
+    .metric-cell-value {
+      font-size: 0.9375rem;
+      font-weight: 700;
+      color: var(--ink-primary);
+      display: block;
+      margin-top: 2px;
+    }
+
+    .metric-cell-sub {
+      font-size: 0.72rem;
+      font-weight: 600;
+      display: block;
+      margin-top: 1px;
+    }
+
+    /* Search and Filters */
+    .controls-bar {
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border-line);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .search-row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .search-box {
+      position: relative;
+      flex: 1;
+    }
+
+    .search-box .bi-search {
+      position: absolute;
+      inset-inline-start: 12px;
+      top: 50%;
+      transform: translateY(-50%);
+      color: var(--ink-muted);
+      pointer-events: none;
+    }
+
+    .search-input {
+      width: 100%;
+      padding-inline-start: 36px;
+      padding-inline-end: 36px;
+      border: 1px solid var(--border-line);
+      border-radius: 10px;
+      background-color: var(--bg-subtle);
+      color: var(--ink-primary);
+    }
+
+    .search-clear {
+      position: absolute;
+      inset-inline-end: 6px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 32px;
+      height: 32px;
+      border: 0;
+      background: transparent;
+      color: var(--ink-muted);
+      border-radius: 8px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .sort-select {
+      width: auto;
+      min-width: 112px;
+      border: 1px solid var(--border-line);
+      border-radius: 10px;
+      background-color: var(--bg-subtle);
+      color: var(--ink-primary);
+      font-weight: 500;
+    }
+
+    .filter-pills {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+
+    .filter-pills::-webkit-scrollbar {
+      display: none;
+    }
+
+    .filter-pill {
+      border: 1px solid var(--border-line);
+      background-color: var(--bg-sheet);
+      color: var(--ink-muted);
+      border-radius: 999px;
+      padding: 6px 12px;
+      min-height: 36px;
+      font-size: 0.8125rem;
+      font-weight: 600;
+      white-space: nowrap;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .filter-pill.is-active {
+      background-color: var(--accent-btn-bg);
+      border-color: var(--accent-btn-bg);
+      color: #FFFFFF;
+    }
+
+    .filter-pill.is-overdue-active {
+      background-color: var(--danger-ink);
+      border-color: var(--danger-ink);
+      color: #FFFFFF;
+    }
+
+    /* Form Controls */
+    input,
+    select,
+    textarea {
+      font: inherit;
+      font-size: max(1rem, 1em);
+    }
+
+    .form-control,
+    .form-select,
+    .search-input,
+    .sort-select {
+      min-height: 44px;
+      background-color: var(--bg-sheet);
+      color: var(--ink-primary);
+      border-color: var(--border-line);
+    }
+
+    @media (pointer: coarse) {
+      .form-control,
+      .form-select,
+      .search-input,
+      .sort-select {
+        min-height: 48px;
+      }
+    }
+
+    .form-control:focus,
+    .form-select:focus,
+    .search-input:focus,
+    .sort-select:focus {
+      border-color: var(--accent-brand);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-brand) 18%, transparent);
+    }
+
+    .form-control[aria-invalid="true"] {
+      border-color: var(--danger-ink);
+      background-color: var(--danger-soft);
+    }
+
+    .field-error {
+      font-size: 0.8125rem;
+      color: var(--danger-ink);
+      margin-top: 4px;
+      font-weight: 500;
+    }
+
+    /* Customer Ledger List */
+    .ledger-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+
+    .ledger-row {
+      border-bottom: 1px solid var(--divider-row);
+      padding: 13px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+
+    .ledger-row:last-child {
+      border-bottom: 0;
+    }
+
+    .ledger-row-main {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      width: 100%;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      color: inherit;
+      text-align: left;
+      cursor: pointer;
+    }
+
+    .ledger-name {
+      font-size: 0.96875rem;
+      font-weight: 700;
+      color: var(--ink-primary);
+      line-height: 1.25;
+    }
+
+    .ledger-sub {
+      font-size: 0.8125rem;
+      color: var(--ink-muted);
+      margin-top: 3px;
+      line-height: 1.35;
+    }
+
+    .ledger-due {
+      font-size: 1.0625rem;
+      font-weight: 700;
+      color: var(--ink-primary);
+      line-height: 1.2;
+      text-align: right;
+    }
+
+    .ledger-paid-sub {
+      font-size: 0.75rem;
+      color: var(--ink-muted);
+      margin-top: 3px;
+      text-align: right;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      line-height: 1.4;
+    }
+
+    .status-overdue {
+      background-color: var(--danger-soft);
+      color: var(--danger-ink);
+    }
+
+    .status-soon {
+      background-color: var(--warn-soft);
+      color: var(--warn-ink);
+    }
+
+    .status-upcoming {
+      background-color: var(--bg-subtle);
+      color: var(--ink-muted);
+      border: 1px solid var(--border-line);
+    }
+
+    .status-paid {
+      background-color: var(--accent-soft);
+      color: var(--accent-brand);
+    }
+
+    .ledger-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .btn-collect {
+      background-color: var(--accent-soft);
+      color: var(--accent-brand);
+      border: 1px solid color-mix(in srgb, var(--accent-brand) 30%, transparent);
+      border-radius: 8px;
+      padding: 6px 12px;
+      min-height: 36px;
+      font-size: 0.8125rem;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .btn-collect:hover {
+      background-color: var(--accent-btn-bg);
+      color: #FFFFFF;
+    }
+
+    .btn-quick {
+      min-height: 36px;
+      padding: 6px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border-line);
+      background-color: var(--bg-sheet);
+      color: var(--ink-primary);
+      font-size: 0.8125rem;
+      font-weight: 600;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .btn-quick:hover {
+      background-color: var(--bg-subtle);
+      color: var(--ink-primary);
+    }
+
+    .btn-accent {
+      background-color: var(--accent-btn-bg);
+      border-color: var(--accent-btn-bg);
+      color: #FFFFFF;
+      font-weight: 700;
+      min-height: 46px;
+      border-radius: 12px;
+    }
+
+    .btn-accent:hover,
+    .btn-accent:focus-visible {
+      background-color: var(--accent-btn-hover);
+      border-color: var(--accent-btn-hover);
+      color: #FFFFFF;
+    }
+
+    /* Empty state */
+    .empty-state {
+      padding: 36px 20px;
+      text-align: center;
+    }
+
+    .empty-icon {
+      width: 52px;
+      height: 52px;
+      border-radius: 14px;
+      background-color: var(--accent-soft);
+      color: var(--accent-brand);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 24px;
+      margin-bottom: 12px;
+    }
+
+    /* Sticky bottom action bar */
+    .bottom-dock {
+      position: fixed;
+      inset-block-end: 0;
+      inset-inline: 0;
+      padding: 10px 12px max(12px, env(safe-area-inset-bottom));
+      background: color-mix(in srgb, var(--bg-canvas) 88%, transparent);
+      backdrop-filter: blur(8px);
+      border-top: 1px solid var(--border-line);
+      z-index: 20;
+    }
+
+    .bottom-dock-inner {
+      max-width: 480px;
+      margin-inline: auto;
+      display: flex;
+      gap: 8px;
+    }
+
+    /* Sample banner */
+    .sample-banner {
+      padding: 10px 16px;
+      background-color: var(--warn-soft);
+      color: var(--warn-ink);
+      border-bottom: 1px solid var(--border-line);
+      font-size: 0.8125rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    /* Toast */
+    .toast-bar {
+      position: fixed;
+      inset-block-end: calc(74px + env(safe-area-inset-bottom));
+      inset-inline: 12px;
+      max-width: 456px;
+      margin-inline: auto;
+      background-color: var(--ink-primary);
+      color: var(--bg-sheet);
+      border-radius: 12px;
+      padding: 10px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 0.875rem;
+      font-weight: 500;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+      z-index: 40;
+    }
+
+    /* Native Dialog Styling */
+    dialog.app-dialog {
+      width: min(100vw - 20px, 480px);
+      max-width: 480px;
+      max-height: calc(100dvh - 24px);
+      margin: auto;
+      padding: 0;
+      border: 1px solid var(--border-line);
+      border-radius: 16px;
+      background-color: var(--bg-sheet);
+      color: var(--ink-primary);
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.28);
+      overflow: hidden;
+    }
+
+    dialog.app-dialog[open] {
+      display: flex;
+      flex-direction: column;
+    }
+
+    dialog:modal {
+      overscroll-behavior: contain;
+    }
+
+    dialog::backdrop {
+      overflow: hidden;
+      overscroll-behavior: contain;
+      background: rgba(10, 22, 18, 0.56);
+    }
+
+    .dialog-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--border-line);
+      flex-shrink: 0;
+    }
+
+    .dialog-title {
+      margin: 0;
+      font-size: 1.0625rem;
+      font-weight: 700;
+    }
+
+    .dialog-close-btn {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      border: 1px solid var(--border-line);
+      background-color: var(--bg-subtle);
+      color: var(--ink-primary);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .dialog-body {
+      padding: 16px;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      flex: 1;
+    }
+
+    .dialog-footer {
+      padding: 12px 16px;
+      border-top: 1px solid var(--border-line);
+      background-color: var(--bg-subtle);
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    /* Chip buttons inside modals */
+    .chip-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .chip-btn {
+      border: 1px solid var(--border-line);
+      background-color: var(--bg-subtle);
+      color: var(--ink-primary);
+      border-radius: 8px;
+      padding: 6px 11px;
+      min-height: 36px;
+      font-size: 0.8125rem;
+      font-weight: 600;
+    }
+
+    .chip-btn.is-active {
+      background-color: var(--accent-btn-bg);
+      border-color: var(--accent-btn-bg);
+      color: #FFFFFF;
+    }
+
+    /* Radio segment for payment method & theme */
+    .radio-pill-group {
+      display: grid;
+      grid-auto-flow: column;
+      grid-auto-columns: 1fr;
+      gap: 6px;
+    }
+
+    .radio-pill-input {
+      position: absolute;
+      clip-path: inset(50%);
+      overflow: hidden;
+      width: 1px;
+      height: 1px;
+      margin: -1px;
+      padding: 0;
+      border: 0;
+    }
+
+    .radio-pill-label {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      min-height: 42px;
+      padding: 6px 8px;
+      border: 1px solid var(--border-line);
+      border-radius: 10px;
+      background-color: var(--bg-subtle);
+      color: var(--ink-primary);
+      font-size: 0.8125rem;
+      font-weight: 600;
+      cursor: pointer;
+      text-align: center;
+    }
+
+    .radio-pill-input:checked + .radio-pill-label {
+      background-color: var(--accent-btn-bg);
+      border-color: var(--accent-btn-bg);
+      color: #FFFFFF;
+    }
+
+    .radio-pill-input:focus-visible + .radio-pill-label {
+      outline: 3px solid var(--accent-brand);
+      outline-offset: 2px;
+    }
+
+    /* Schedule & Payment rows inside Detail Dialog */
+    .detail-tab-bar {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      padding: 4px;
+      background-color: var(--bg-subtle);
+      border: 1px solid var(--border-line);
+      border-radius: 10px;
+      margin-bottom: 12px;
+    }
+
+    .detail-tab-btn {
+      min-height: 38px;
+      border: 0;
+      border-radius: 8px;
+      background: transparent;
+      color: var(--ink-muted);
+      font-size: 0.875rem;
+      font-weight: 600;
+    }
+
+    .detail-tab-btn.is-active {
+      background-color: var(--bg-sheet);
+      color: var(--ink-primary);
+      box-shadow: 0 1px 3px var(--shadow-color);
+    }
+
+    .schedule-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 0;
+      border-bottom: 1px solid var(--divider-row);
+    }
+
+    .schedule-row:last-child {
+      border-bottom: 0;
+    }
+
+    /* Printable Receipt Card */
+    .printable-receipt {
+      background-color: #FFFFFF;
+      color: #0F241D;
+      border: 1px dashed #98ADA6;
+      border-radius: 12px;
+      padding: 16px;
+      font-size: 0.875rem;
+    }
+
+    .receipt-divider {
+      border-top: 1px dashed #B8C7C1;
+      margin: 10px 0;
+    }
+
+    .receipt-line {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 3px 0;
+    }
+
+    /* Install Banner */
+    .install-banner {
+      position: fixed;
+      inset-block-end: calc(74px + env(safe-area-inset-bottom));
+      inset-inline: 12px;
+      max-width: 456px;
+      margin-inline: auto;
+      background-color: var(--bg-sheet);
+      border: 1px solid var(--border-line);
+      border-radius: 14px;
+      padding: 12px 14px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      z-index: 30;
+    }
+
+    @media print {
+      body {
+        background: #FFFFFF !important;
+        padding: 0 !important;
+      }
+      .app-shell,
+      .bottom-dock,
+      .toast-bar,
+      .install-banner,
+      dialog:not(#receiptDialog) {
+        display: none !important;
+      }
+      #receiptDialog {
+        position: static !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        max-height: none !important;
+        border: 0 !important;
+        box-shadow: none !important;
+      }
+      #receiptDialog .dialog-header,
+      #receiptDialog .dialog-footer,
+      #receiptDialog .no-print {
+        display: none !important;
+      }
+      #receiptDialog .dialog-body {
+        padding: 0 !important;
+        overflow: visible !important;
+      }
+      .printable-receipt {
+        border: 1px solid #000000 !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="app" v-cloak>
+    <main class="app-shell">
+      <!-- Header -->
+      <header class="sheet-header">
+        <div class="d-flex align-items-center gap-2 min-w-0">
+          <div class="brand-badge" aria-hidden="true">
+            <i class="bi bi-journal-check"></i>
+          </div>
+          <div class="min-w-0">
+            <h1 class="brand-title text-truncate">{{ settings.shopName || 'Shohag Shop' }}</h1>
+            <div class="brand-subtitle d-flex align-items-center gap-1">
+              <span>Customer due tracker</span>
+              <span aria-hidden="true">·</span>
+              <span class="sync-dot" :class="syncDotClass" aria-hidden="true"></span>
+              <span>{{ syncLabel }}</span>
+            </div>
+          </div>
+        </div>
+        <div class="d-flex align-items-center gap-2 flex-shrink-0">
+          <button
+            v-if="settings.sheetUrl"
+            type="button"
+            class="btn-header-icon"
+            :disabled="syncState.syncing"
+            @click="syncNow(true)"
+            aria-label="Sync with Google Sheets"
+            title="Sync with Google Sheets"
+          >
+            <i class="bi bi-arrow-repeat" :class="{ 'spin-icon': syncState.syncing }"></i>
+            <span v-if="pendingQueue.length" class="tabular">{{ pendingQueue.length }}</span>
+          </button>
+          <button
+            v-if="canInstall"
+            type="button"
+            class="btn-header-icon"
+            @click="triggerInstall"
+            aria-label="Install app"
+            title="Install app"
+          >
+            <i class="bi bi-download"></i>
+          </button>
+          <button
+            type="button"
+            class="btn-header-icon"
+            @click="openSettingsDialog"
+            aria-label="Settings and Google Sheets sync"
+            title="Settings"
+          >
+            <i class="bi bi-gear"></i>
+          </button>
+        </div>
+      </header>
+
+      <!-- Hero Dashboard -->
+      <section class="hero-summary" aria-label="Due summary">
+        <div class="d-flex justify-content-between align-items-baseline gap-2">
+          <span class="hero-label">Total customer due</span>
+          <span class="hero-meta tabular">{{ metrics.activeCount }} active · {{ metrics.paidCount }} paid</span>
+        </div>
+        <div class="hero-amount tabular">৳ {{ formatTaka(metrics.totalRemainingDue) }}</div>
+        <div class="hero-meta tabular">
+          Collected ৳ {{ formatTaka(metrics.totalCollected) }} of ৳ {{ formatTaka(metrics.totalFinanced) }} ({{ collectionPct }}%)
+        </div>
+        <div class="progress-track" role="progressbar" :aria-valuenow="collectionPct" aria-valuemin="0" aria-valuemax="100" aria-label="Overall collection progress">
+          <div class="progress-fill" :style="{ width: collectionPct + '%' }"></div>
+        </div>
+
+        <div class="metric-strip">
+          <div class="metric-cell">
+            <span class="metric-cell-label">Today</span>
+            <span class="metric-cell-value tabular">৳ {{ formatTaka(metrics.collectedToday) }}</span>
+          </div>
+          <div class="metric-cell">
+            <span class="metric-cell-label">This month</span>
+            <span class="metric-cell-value tabular">৳ {{ formatTaka(metrics.collectedThisMonth) }}</span>
+          </div>
+          <button
+            type="button"
+            class="metric-cell metric-cell-btn"
+            @click="filter = (filter === 'overdue' ? 'all' : 'overdue')"
+            :aria-pressed="filter === 'overdue'"
+          >
+            <span class="metric-cell-label">Overdue</span>
+            <span class="metric-cell-value tabular" :style="{ color: metrics.overdueCount > 0 ? 'var(--danger-ink)' : 'var(--ink-primary)' }">
+              {{ metrics.overdueCount }}
+            </span>
+            <span v-if="metrics.overdueTotal > 0" class="metric-cell-sub tabular" style="color: var(--danger-ink);">
+              ৳ {{ formatTaka(metrics.overdueTotal) }}
+            </span>
+          </button>
+        </div>
+      </section>
+
+      <!-- Sample data indicator -->
+      <div v-if="hasSampleCustomers" class="sample-banner">
+        <span>Showing sample customers for testing.</span>
+        <button type="button" class="btn btn-sm btn-outline-danger py-0 px-2" @click="clearSampleCustomers">
+          Clear samples
+        </button>
+      </div>
+
+      <!-- Search & Filters -->
+      <section class="controls-bar" aria-label="Search and filter customers">
+        <search>
+          <div class="search-row">
+            <div class="search-box">
+              <i class="bi bi-search" aria-hidden="true"></i>
+              <input
+                v-model="searchQuery"
+                type="search"
+                class="form-control search-input"
+                placeholder="Search name, phone, item"
+                aria-label="Search customers by name, phone, or product"
+                autocorrect="off"
+                spellcheck="false"
+              >
+              <button
+                v-if="searchQuery"
+                type="button"
+                class="search-clear"
+                @click="searchQuery = ''"
+                aria-label="Clear search"
+              >
+                <i class="bi bi-x-lg"></i>
+              </button>
+            </div>
+            <select v-model="sortBy" class="form-select sort-select" aria-label="Sort customers">
+              <option value="priority">Priority</option>
+              <option value="due_desc">Highest due</option>
+              <option value="name">Name</option>
+            </select>
+          </div>
+        </search>
+
+        <div class="filter-pills" role="group" aria-label="Filter by status">
+          <button
+            type="button"
+            class="filter-pill"
+            :class="{ 'is-active': filter === 'all' }"
+            @click="filter = 'all'"
+          >
+            All <span class="tabular">({{ ledgers.length }})</span>
+          </button>
+          <button
+            type="button"
+            class="filter-pill"
+            :class="{ 'is-overdue-active': filter === 'overdue' }"
+            @click="filter = 'overdue'"
+          >
+            Overdue <span class="tabular">({{ metrics.overdueCount }})</span>
+          </button>
+          <button
+            type="button"
+            class="filter-pill"
+            :class="{ 'is-active': filter === 'due_soon' }"
+            @click="filter = 'due_soon'"
+          >
+            Due soon <span class="tabular">({{ metrics.dueSoonCount }})</span>
+          </button>
+          <button
+            type="button"
+            class="filter-pill"
+            :class="{ 'is-active': filter === 'paid' }"
+            @click="filter = 'paid'"
+          >
+            Paid <span class="tabular">({{ metrics.paidCount }})</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- Customer List -->
+      <section aria-label="Customer due list">
+        <ul v-if="filteredLedgers.length" class="ledger-list">
+          <li v-for="item in filteredLedgers" :key="item.customer.id" class="ledger-row">
+            <button type="button" class="ledger-row-main" @click="openDetailDialog(item.customer.id)">
+              <div class="min-w-0">
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                  <span class="ledger-name">{{ item.customer.name }}</span>
+                  <span class="status-pill" :class="statusBadgeClass(item)">
+                    {{ statusBadgeText(item) }}
+                  </span>
+                </div>
+                <div class="ledger-sub">
+                  <span>{{ item.customer.product }}</span>
+                  <span v-if="item.nextDue" class="tabular">
+                    · Next: ৳ {{ formatTaka(item.nextDue.due) }} ({{ formatShortDate(item.nextDue.dueDate) }})
+                  </span>
+                  <span v-else>· All installments cleared</span>
+                </div>
+              </div>
+              <div class="flex-shrink-0">
+                <div class="ledger-due tabular">৳ {{ formatTaka(item.remainingDue) }}</div>
+                <div class="ledger-paid-sub tabular">
+                  Paid ৳ {{ formatTaka(item.totalPaid) }} / {{ formatTaka(item.customer.totalDue) }}
+                </div>
+              </div>
+            </button>
+
+            <div class="ledger-actions">
+              <button
+                v-if="item.remainingDue > 0"
+                type="button"
+                class="btn-collect"
+                @click="openPaymentDialog(item.customer.id)"
+              >
+                <i class="bi bi-cash-coin" aria-hidden="true"></i>
+                Collect
+              </button>
+              <a
+                v-if="phoneInfo(item.customer.phone)"
+                :href="'tel:' + phoneInfo(item.customer.phone).tel"
+                class="btn-quick"
+                :aria-label="'Call ' + item.customer.name"
+              >
+                <i class="bi bi-telephone" aria-hidden="true"></i>
+                Call
+              </a>
+              <a
+                v-if="phoneInfo(item.customer.phone) && item.remainingDue > 0"
+                :href="whatsAppReminderUrl(item)"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="btn-quick"
+                :aria-label="'Send WhatsApp reminder to ' + item.customer.name"
+              >
+                <i class="bi bi-whatsapp" aria-hidden="true"></i>
+                Remind
+              </a>
+              <button
+                type="button"
+                class="btn-quick ms-auto"
+                @click="openReceiptDialog(item.customer.id, null, 'ledger')"
+              >
+                <i class="bi bi-receipt" aria-hidden="true"></i>
+                Ledger
+              </button>
+            </div>
+          </li>
+        </ul>
+
+        <div v-else-if="ledgers.length === 0" class="empty-state">
+          <div class="empty-icon" aria-hidden="true">
+            <i class="bi bi-people"></i>
+          </div>
+          <h2 class="h6 fw-bold mb-1">No customer dues tracked yet</h2>
+          <p class="small mb-3" style="color: var(--ink-muted);">
+            Add your first installment customer or load 3 sample records to explore how tracking works.
+          </p>
+          <div class="d-flex justify-content-center gap-2 flex-wrap">
+            <button type="button" class="btn btn-accent px-3" @click="openNewCustomerDialog">
+              <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Add first customer
+            </button>
+            <button type="button" class="btn btn-outline-secondary" @click="loadSampleCustomers">
+              Load sample data
+            </button>
+          </div>
+        </div>
+
+        <div v-else class="empty-state">
+          <p class="small mb-2" style="color: var(--ink-muted);">No customers match this search or filter.</p>
+          <button type="button" class="btn btn-sm btn-outline-secondary" @click="searchQuery = ''; filter = 'all'">
+            Show all customers
+          </button>
+        </div>
+      </section>
+    </main>
+
+    <!-- Sticky Bottom Action Bar -->
+    <div class="bottom-dock">
+      <div class="bottom-dock-inner">
+        <button type="button" class="btn btn-accent w-100" @click="openNewCustomerDialog">
+          <i class="bi bi-person-plus me-1" aria-hidden="true"></i>
+          Add customer
+        </button>
+      </div>
+    </div>
+
+    <!-- One-time PWA Install Prompt -->
+    <div v-if="showInstallBanner" class="install-banner" role="region" aria-label="Install app">
+      <div class="min-w-0">
+        <div class="fw-bold small">Install Due Tracker</div>
+        <div class="small text-truncate" style="color: var(--ink-muted);">Use offline from your home screen</div>
+      </div>
+      <div class="d-flex gap-2 flex-shrink-0">
+        <button type="button" class="btn btn-sm btn-outline-secondary" @click="dismissInstallBanner">Later</button>
+        <button type="button" class="btn btn-sm btn-accent px-3" style="min-height: 34px;" @click="triggerInstall">Install</button>
+      </div>
+    </div>
+
+    <!-- Status Toast -->
+    <div v-if="toast.visible" class="toast-bar" role="status" aria-live="polite">
+      <span>{{ toast.message }}</span>
+      <button
+        v-if="toast.receiptCustomerId"
+        type="button"
+        class="btn btn-sm btn-light fw-bold py-1 px-2"
+        @click="openToastReceipt"
+      >
+        Receipt
+      </button>
+    </div>
+
+    <!-- DIALOG 1: Add / Edit Customer -->
+    <dialog id="customerDialog" ref="customerDialogRef" class="app-dialog" closedby="closerequest" aria-labelledby="customerDialogTitle">
+      <div class="dialog-header">
+        <h2 id="customerDialogTitle" class="dialog-title">
+          {{ customerForm.id ? 'Edit customer' : 'Add customer' }}
+        </h2>
+        <button type="button" class="dialog-close-btn" @click="closeDialog('customerDialogRef')" aria-label="Close">
+          <i class="bi bi-x-lg"></i>
+        </button>
+      </div>
+
+      <form class="d-flex flex-column flex-grow-1 min-h-0" @submit.prevent="saveCustomer" novalidate>
+        <div class="dialog-body">
+          <div class="mb-3">
+            <label for="custName" class="form-label fw-semibold small mb-1">
+              Customer name <span aria-hidden="true" style="color: var(--danger-ink);">*</span>
+            </label>
+            <input
+              id="custName"
+              ref="custNameInputRef"
+              v-model="customerForm.name"
+              type="text"
+              class="form-control"
+              autocomplete="name"
+              required
+              :aria-invalid="customerErrors.name ? 'true' : null"
+              :aria-describedby="customerErrors.name ? 'custNameErr' : null"
+              @blur="validateCustomerField('name')"
+              @input="clearCustomerError('name')"
+            >
+            <div v-if="customerErrors.name" id="custNameErr" class="field-error">{{ customerErrors.name }}</div>
+          </div>
+
+          <div class="mb-3">
+            <label for="custPhone" class="form-label fw-semibold small mb-1">Phone / WhatsApp number</label>
+            <input
+              id="custPhone"
+              v-model="customerForm.phone"
+              type="tel"
+              inputmode="tel"
+              autocomplete="tel"
+              placeholder="017XXXXXXXX"
+              class="form-control tabular"
+            >
+          </div>
+
+          <div class="mb-3">
+            <label for="custProduct" class="form-label fw-semibold small mb-1">
+              Product / item <span aria-hidden="true" style="color: var(--danger-ink);">*</span>
+            </label>
+            <input
+              id="custProduct"
+              ref="custProductInputRef"
+              v-model="customerForm.product"
+              type="text"
+              placeholder="e.g. Walton Fridge 215L"
+              class="form-control"
+              required
+              :aria-invalid="customerErrors.product ? 'true' : null"
+              :aria-describedby="customerErrors.product ? 'custProductErr' : null"
+              @blur="validateCustomerField('product')"
+              @input="clearCustomerError('product')"
+            >
+            <div v-if="customerErrors.product" id="custProductErr" class="field-error">{{ customerErrors.product }}</div>
+          </div>
+
+          <div class="mb-3">
+            <div class="d-flex justify-content-between align-items-center mb-1">
+              <span class="form-label fw-semibold small mb-0">Due amount setup</span>
+              <button
+                type="button"
+                class="btn btn-sm btn-link p-0 text-decoration-none fw-semibold"
+                style="color: var(--accent-brand);"
+                @click="customerForm.calcMode = !customerForm.calcMode"
+              >
+                {{ customerForm.calcMode ? 'Enter total due directly' : 'Calculate from cash price' }}
+              </button>
+            </div>
+
+            <div v-if="customerForm.calcMode" class="p-3 rounded-3 mb-2" style="background-color: var(--bg-subtle); border: 1px solid var(--border-line);">
+              <div class="row g-2">
+                <div class="col-6">
+                  <label for="calcMarket" class="form-label small mb-1">Market price (৳)</label>
+                  <input id="calcMarket" v-model="customerForm.marketPrice" type="text" inputmode="decimal" class="form-control tabular" @input="recalcFromCashPrice">
+                </div>
+                <div class="col-6">
+                  <label for="calcDown" class="form-label small mb-1">Down payment (৳)</label>
+                  <input id="calcDown" v-model="customerForm.downPayment" type="text" inputmode="decimal" class="form-control tabular" @input="recalcFromCashPrice">
+                </div>
+                <div class="col-6">
+                  <label for="calcRate" class="form-label small mb-1">Interest (%)</label>
+                  <input id="calcRate" v-model="customerForm.interestRate" type="text" inputmode="decimal" class="form-control tabular" @input="recalcFromCashPrice">
+                </div>
+                <div class="col-6 d-flex flex-column justify-content-end">
+                  <div class="small" style="color: var(--ink-muted);">Calculated due</div>
+                  <div class="fw-bold tabular">৳ {{ formatTaka(Number(customerForm.totalDue) || 0) }}</div>
+                </div>
+              </div>
+            </div>
+
+            <label for="custTotalDue" class="form-label fw-semibold small mb-1">
+              Total installment due (after down payment, ৳) <span aria-hidden="true" style="color: var(--danger-ink);">*</span>
+            </label>
+            <input
+              id="custTotalDue"
+              ref="custTotalDueInputRef"
+              v-model="customerForm.totalDue"
+              type="text"
+              inputmode="decimal"
+              class="form-control tabular fw-bold"
+              required
+              :aria-invalid="customerErrors.totalDue ? 'true' : null"
+              :aria-describedby="customerErrors.totalDue ? 'custTotalDueErr' : null"
+              @blur="validateCustomerField('totalDue')"
+              @input="clearCustomerError('totalDue')"
+            >
+            <div v-if="customerErrors.totalDue" id="custTotalDueErr" class="field-error">{{ customerErrors.totalDue }}</div>
+          </div>
+
+          <div class="row g-2 mb-3">
+            <div class="col-6">
+              <label for="custMonths" class="form-label fw-semibold small mb-1">Installment months</label>
+              <input id="custMonths" v-model.number="customerForm.months" type="number" min="1" max="24" class="form-control tabular">
+            </div>
+            <div class="col-6">
+              <label for="custLmonth" class="form-label fw-semibold small mb-1">Last month (%)</label>
+              <input id="custLmonth" v-model.number="customerForm.lmonthPct" type="number" min="0" max="100" class="form-control tabular">
+            </div>
+            <div class="col-12">
+              <div class="chip-row">
+                <button v-for="m in [3,4,5,6,7,8,9]" :key="m" type="button" class="chip-btn tabular" :class="{ 'is-active': Number(customerForm.months) === m }" @click="customerForm.months = m">
+                  {{ m }}m
+                </button>
+                <button type="button" class="chip-btn tabular ms-auto" :class="{ 'is-active': Number(customerForm.lmonthPct) === 75 }" @click="customerForm.lmonthPct = 75">
+                  Last 75%
+                </button>
+                <button type="button" class="chip-btn tabular" :class="{ 'is-active': Number(customerForm.lmonthPct) === 100 }" @click="customerForm.lmonthPct = 100">
+                  Equal
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="p-3 rounded-3 mb-3" style="background-color: var(--accent-soft); border: 1px solid color-mix(in srgb, var(--accent-brand) 25%, transparent);">
+            <div class="d-flex justify-content-between align-items-center small">
+              <span>Typical month EMI</span>
+              <strong class="tabular">৳ {{ formatTaka(previewScheduleSummary.typical) }}</strong>
+            </div>
+            <div class="d-flex justify-content-between align-items-center small mt-1">
+              <span>Last month EMI ({{ customerForm.lmonthPct }}%)</span>
+              <strong class="tabular">৳ {{ formatTaka(previewScheduleSummary.last) }}</strong>
+            </div>
+            <div class="form-check mt-2 mb-0">
+              <input id="customSplitChk" v-model="customerForm.customSplit" class="form-check-input" type="checkbox">
+              <label for="customSplitChk" class="form-check-label small">Custom monthly amounts</label>
+            </div>
+            <div v-if="customerForm.customSplit" class="row g-2 mt-2">
+              <div class="col-6">
+                <label for="customTypInput" class="form-label small mb-1">Typical EMI (৳)</label>
+                <input id="customTypInput" v-model.number="customerForm.typicalEmi" type="number" min="0" class="form-control tabular">
+              </div>
+              <div class="col-6">
+                <label for="customLastInput" class="form-label small mb-1">Last EMI (৳)</label>
+                <input id="customLastInput" v-model.number="customerForm.lastEmi" type="number" min="0" class="form-control tabular">
+              </div>
+            </div>
+          </div>
+
+          <div class="row g-2 mb-3">
+            <div class="col-6">
+              <label for="custSaleDate" class="form-label fw-semibold small mb-1">Sale date</label>
+              <input id="custSaleDate" v-model="customerForm.saleDate" type="date" class="form-control tabular" @change="onSaleDateChange">
+            </div>
+            <div class="col-6">
+              <label for="custFirstDue" class="form-label fw-semibold small mb-1">First due date</label>
+              <input id="custFirstDue" v-model="customerForm.firstDueDate" type="date" class="form-control tabular" @input="customerForm.firstDueTouched = true">
+            </div>
+          </div>
+
+          <div class="mb-3">
+            <label for="custAddress" class="form-label fw-semibold small mb-1">Address</label>
+            <textarea id="custAddress" v-model="customerForm.address" rows="2" class="form-control" autocomplete="street-address" placeholder="Village / Bazar / House"></textarea>
+          </div>
+
+          <div class="mb-1">
+            <label for="custNotes" class="form-label fw-semibold small mb-1">Notes / Guarantor</label>
+            <input id="custNotes" v-model="customerForm.notes" type="text" class="form-control" placeholder="Guarantor name, NID or remarks">
+          </div>
+        </div>
+
+        <div class="dialog-footer">
+          <button type="button" class="btn btn-outline-secondary" @click="closeDialog('customerDialogRef')">Cancel</button>
+          <button type="submit" class="btn btn-accent px-4" style="min-height: 42px;">
+            {{ customerForm.id ? 'Save changes' : 'Save customer' }}
+          </button>
+        </div>
+      </form>
+    </dialog>
+
+    <!-- DIALOG 2: Collect Payment -->
+    <dialog id="paymentDialog" ref="paymentDialogRef" class="app-dialog" closedby="closerequest" aria-labelledby="paymentDialogTitle">
+      <div class="dialog-header">
+        <h2 id="paymentDialogTitle" class="dialog-title">Collect installment</h2>
+        <button type="button" class="dialog-close-btn" @click="closeDialog('paymentDialogRef')" aria-label="Close">
+          <i class="bi bi-x-lg"></i>
+        </button>
+      </div>
+
+      <form v-if="paymentTargetLedger" class="d-flex flex-column flex-grow-1 min-h-0" @submit.prevent="savePayment" novalidate>
+        <div class="dialog-body">
+          <div class="p-3 rounded-3 mb-3" style="background-color: var(--bg-subtle); border: 1px solid var(--border-line);">
+            <div class="fw-bold">{{ paymentTargetLedger.customer.name }}</div>
+            <div class="small" style="color: var(--ink-muted);">{{ paymentTargetLedger.customer.product }}</div>
+            <div class="d-flex justify-content-between align-items-baseline mt-2 pt-2" style="border-top: 1px solid var(--border-line);">
+              <span class="small">Remaining due</span>
+              <strong class="fs-5 tabular">৳ {{ formatTaka(paymentTargetLedger.remainingDue) }}</strong>
+            </div>
+            <div v-if="paymentTargetLedger.overdueAmount > 0" class="d-flex justify-content-between align-items-baseline small mt-1" style="color: var(--danger-ink);">
+              <span>Overdue ({{ paymentTargetLedger.overdueDays }}d)</span>
+              <strong class="tabular">৳ {{ formatTaka(paymentTargetLedger.overdueAmount) }}</strong>
+            </div>
+          </div>
+
+          <div class="mb-3">
+            <label for="payAmount" class="form-label fw-semibold small mb-1">
+              Amount collected (৳) <span aria-hidden="true" style="color: var(--danger-ink);">*</span>
+            </label>
+            <input
+              id="payAmount"
+              ref="payAmountInputRef"
+              v-model="paymentForm.amount"
+              type="text"
+              inputmode="decimal"
+              class="form-control form-control-lg fw-bold tabular"
+              required
+              :aria-invalid="paymentError ? 'true' : null"
+              :aria-describedby="paymentError ? 'payAmountErr' : null"
+              @input="paymentError = ''"
+            >
+            <div v-if="paymentError" id="payAmountErr" class="field-error">{{ paymentError }}</div>
+
+            <div class="chip-row mt-2">
+              <button
+                v-if="paymentTargetLedger.dueTillToday > 0"
+                type="button"
+                class="chip-btn tabular"
+                @click="paymentForm.amount = String(paymentTargetLedger.dueTillToday)"
+              >
+                Due now: ৳ {{ formatTaka(paymentTargetLedger.dueTillToday) }}
+              </button>
+              <button
+                v-if="paymentTargetLedger.nextDue"
+                type="button"
+                class="chip-btn tabular"
+                @click="paymentForm.amount = String(paymentTargetLedger.nextDue.due)"
+              >
+                Next EMI: ৳ {{ formatTaka(paymentTargetLedger.nextDue.due) }}
+              </button>
+              <button
+                type="button"
+                class="chip-btn tabular"
+                @click="paymentForm.amount = String(paymentTargetLedger.remainingDue)"
+              >
+                Full: ৳ {{ formatTaka(paymentTargetLedger.remainingDue) }}
+              </button>
+            </div>
+          </div>
+
+          <div class="mb-3">
+            <label for="payDate" class="form-label fw-semibold small mb-1">Payment date</label>
+            <input id="payDate" v-model="paymentForm.paymentDate" type="date" class="form-control tabular" required>
+          </div>
+
+          <fieldset class="mb-3">
+            <legend class="form-label fw-semibold small mb-1">Payment method</legend>
+            <div class="radio-pill-group">
+              <div v-for="m in ['Cash', 'bKash', 'Nagad', 'Bank']" :key="m">
+                <input
+                  :id="'payMethod_' + m"
+                  v-model="paymentForm.method"
+                  type="radio"
+                  name="paymentMethod"
+                  :value="m"
+                  class="radio-pill-input"
+                >
+                <label :for="'payMethod_' + m" class="radio-pill-label">{{ m }}</label>
+              </div>
+            </div>
+          </fieldset>
+
+          <div class="mb-3">
+            <label for="payNote" class="form-label fw-semibold small mb-1">Note (optional)</label>
+            <input id="payNote" v-model="paymentForm.note" type="text" class="form-control" placeholder="e.g. Partial payment, TrxID">
+          </div>
+
+          <div class="p-2 px-3 rounded-3 d-flex justify-content-between align-items-center small mb-2" style="background-color: var(--accent-soft);">
+            <span>New remaining due</span>
+            <strong class="tabular">
+              {{ previewRemainingAfterPayment === 0 ? 'Paid off!' : '৳ ' + formatTaka(previewRemainingAfterPayment) }}
+            </strong>
+          </div>
+
+          <div class="form-check">
+            <input id="openReceiptAfterSave" v-model="paymentForm.openReceipt" class="form-check-input" type="checkbox">
+            <label for="openReceiptAfterSave" class="form-check-label small">Open shareable receipt after saving</label>
+          </div>
+        </div>
+
+        <div class="dialog-footer">
+          <button type="button" class="btn btn-outline-secondary" @click="closeDialog('paymentDialogRef')">Cancel</button>
+          <button type="submit" class="btn btn-accent px-4" style="min-height: 42px;">
+            Save payment
+          </button>
+        </div>
+      </form>
+    </dialog>
+
+    <!-- DIALOG 3: Customer Detail & Ledger -->
+    <dialog id="detailDialog" ref="detailDialogRef" class="app-dialog" closedby="any" aria-labelledby="detailDialogTitle">
+      <div class="dialog-header">
+        <div class="min-w-0">
+          <h2 id="detailDialogTitle" class="dialog-title text-truncate">
+            {{ detailLedger ? detailLedger.customer.name : 'Customer' }}
+          </h2>
+          <div v-if="detailLedger" class="small text-truncate" style="color: var(--ink-muted);">
+            {{ detailLedger.customer.product }}
+          </div>
+        </div>
+        <button type="button" class="dialog-close-btn" @click="closeDialog('detailDialogRef')" aria-label="Close">
+          <i class="bi bi-x-lg"></i>
+        </button>
+      </div>
+
+      <div v-if="detailLedger" class="dialog-body">
+        <div class="p-3 rounded-3 mb-3" style="background-color: var(--bg-subtle); border: 1px solid var(--border-line);">
+          <div class="d-flex justify-content-between align-items-baseline">
+            <span class="small" style="color: var(--ink-muted);">Remaining due</span>
+            <span class="status-pill" :class="statusBadgeClass(detailLedger)">{{ statusBadgeText(detailLedger) }}</span>
+          </div>
+          <div class="fs-3 fw-bold tabular mt-1">৳ {{ formatTaka(detailLedger.remainingDue) }}</div>
+          <div class="small tabular" style="color: var(--ink-muted);">
+            Paid ৳ {{ formatTaka(detailLedger.totalPaid) }} of ৳ {{ formatTaka(detailLedger.customer.totalDue) }} ({{ detailLedger.progressPct }}%)
+          </div>
+          <div class="progress-track">
+            <div class="progress-fill" :style="{ width: detailLedger.progressPct + '%' }"></div>
+          </div>
+
+          <div class="d-flex flex-wrap gap-2 mt-3">
+            <button
+              v-if="detailLedger.remainingDue > 0"
+              type="button"
+              class="btn btn-accent btn-sm px-3"
+              style="min-height: 38px;"
+              @click="openPaymentFromDetail(detailLedger.customer.id)"
+            >
+              <i class="bi bi-cash-coin me-1"></i>Collect
+            </button>
+            <a
+              v-if="phoneInfo(detailLedger.customer.phone)"
+              :href="'tel:' + phoneInfo(detailLedger.customer.phone).tel"
+              class="btn-quick"
+            >
+              <i class="bi bi-telephone"></i>Call
+            </a>
+            <a
+              v-if="phoneInfo(detailLedger.customer.phone)"
+              :href="whatsAppReminderUrl(detailLedger)"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="btn-quick"
+            >
+              <i class="bi bi-whatsapp"></i>WhatsApp
+            </a>
+            <button
+              type="button"
+              class="btn-quick"
+              @click="openReceiptDialog(detailLedger.customer.id, null, 'ledger')"
+            >
+              <i class="bi bi-receipt"></i>Statement
+            </button>
+          </div>
+        </div>
+
+        <!-- Customer metadata -->
+        <div class="small mb-3" style="color: var(--ink-muted);">
+          <div v-if="detailLedger.customer.phone"><strong>Phone:</strong> <span class="tabular">{{ detailLedger.customer.phone }}</span></div>
+          <div v-if="detailLedger.customer.address"><strong>Address:</strong> {{ detailLedger.customer.address }}</div>
+          <div v-if="detailLedger.customer.notes"><strong>Notes:</strong> {{ detailLedger.customer.notes }}</div>
+          <div>
+            <strong>Sale:</strong> <span class="tabular">{{ formatShortDate(detailLedger.customer.saleDate) }}</span>
+            · <strong>First due:</strong> <span class="tabular">{{ formatShortDate(detailLedger.customer.firstDueDate) }}</span>
+          </div>
+        </div>
+
+        <!-- Edit / Delete row -->
+        <div class="d-flex gap-2 mb-3">
+          <button type="button" class="btn btn-sm btn-outline-secondary" @click="openEditCustomerDialog(detailLedger.customer)">
+            <i class="bi bi-pencil me-1"></i>Edit details
+          </button>
+          <button
+            v-if="!confirmDeleteCustomerId"
+            type="button"
+            class="btn btn-sm btn-outline-danger ms-auto"
+            @click="confirmDeleteCustomerId = detailLedger.customer.id"
+          >
+            <i class="bi bi-trash me-1"></i>Delete
+          </button>
+          <div v-else class="d-flex align-items-center gap-2 ms-auto">
+            <span class="small fw-semibold" style="color: var(--danger-ink);">Delete all records?</span>
+            <button type="button" class="btn btn-sm btn-danger" @click="deleteCustomer(detailLedger.customer.id)">Confirm</button>
+            <button type="button" class="btn btn-sm btn-outline-secondary" @click="confirmDeleteCustomerId = null">Keep</button>
+          </div>
+        </div>
+
+        <!-- Tabs: Schedule / Payments -->
+        <div class="detail-tab-bar" role="tablist">
+          <button
+            type="button"
+            role="tab"
+            class="detail-tab-btn"
+            :class="{ 'is-active': detailTab === 'schedule' }"
+            :aria-selected="detailTab === 'schedule'"
+            @click="detailTab = 'schedule'"
+          >
+            Schedule ({{ detailLedger.schedule.length }})
+          </button>
+          <button
+            type="button"
+            role="tab"
+            class="detail-tab-btn"
+            :class="{ 'is-active': detailTab === 'payments' }"
+            :aria-selected="detailTab === 'payments'"
+            @click="detailTab = 'payments'"
+          >
+            Payments ({{ detailLedger.payments.length }})
+          </button>
+        </div>
+
+        <!-- Schedule list -->
+        <div v-if="detailTab === 'schedule'">
+          <div v-for="row in detailLedger.schedule" :key="row.index" class="schedule-row">
+            <div>
+              <div class="fw-semibold small">
+                Month {{ row.index }}
+                <span v-if="row.isLast && detailLedger.schedule.length > 1" style="color: var(--ink-muted); font-weight: 500;">(Last)</span>
+              </div>
+              <div class="small tabular" style="color: var(--ink-muted);">{{ formatShortDate(row.dueDate) }}</div>
+            </div>
+            <div class="text-end">
+              <div class="fw-bold small tabular">৳ {{ formatTaka(row.expected) }}</div>
+              <div v-if="row.state === 'paid'" class="small fw-semibold" style="color: var(--accent-brand);">Paid</div>
+              <div v-else-if="row.state === 'partial'" class="small tabular fw-semibold" style="color: var(--warn-ink);">
+                Paid ৳ {{ formatTaka(row.paid) }} · Due ৳ {{ formatTaka(row.due) }}
+              </div>
+              <div v-else-if="row.isOverdue" class="small fw-semibold" style="color: var(--danger-ink);">
+                Overdue {{ Math.abs(row.daysDiff) }}d
+              </div>
+              <div v-else-if="row.isDueToday" class="small fw-semibold" style="color: var(--warn-ink);">Due today</div>
+              <div v-else class="small" style="color: var(--ink-muted);">Upcoming</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Payments history -->
+        <div v-else>
+          <div v-if="detailLedger.paymentsDesc.length === 0" class="text-center py-4 small" style="color: var(--ink-muted);">
+            No payments recorded yet.
+          </div>
+          <div v-for="p in detailLedger.paymentsDesc" :key="p.id" class="schedule-row">
+            <div class="min-w-0">
+              <div class="fw-bold small tabular">৳ {{ formatTaka(p.amount) }} · {{ p.method }}</div>
+              <div class="small tabular" style="color: var(--ink-muted);">
+                {{ formatShortDate(p.paymentDate) }}<span v-if="p.note"> · {{ p.note }}</span>
+              </div>
+            </div>
+            <div class="d-flex align-items-center gap-1 flex-shrink-0">
+              <button
+                type="button"
+                class="btn btn-sm btn-outline-secondary"
+                aria-label="Open payment receipt"
+                @click="openReceiptDialog(detailLedger.customer.id, p, 'payment')"
+              >
+                <i class="bi bi-receipt"></i>
+              </button>
+              <button
+                v-if="confirmDeletePaymentId !== p.id"
+                type="button"
+                class="btn btn-sm btn-outline-danger"
+                aria-label="Delete payment"
+                @click="confirmDeletePaymentId = p.id"
+              >
+                <i class="bi bi-trash"></i>
+              </button>
+              <template v-else>
+                <button type="button" class="btn btn-sm btn-danger" @click="deletePayment(p.id)">Del</button>
+                <button type="button" class="btn btn-sm btn-outline-secondary" @click="confirmDeletePaymentId = null">No</button>
+              </template>
+            </div>
+          </div>
+        </div>
+      </div>
+    </dialog>
+
+    <!-- DIALOG 4: Receipt / Statement Share -->
+    <dialog id="receiptDialog" ref="receiptDialogRef" class="app-dialog" closedby="any" aria-labelledby="receiptDialogTitle">
+      <div class="dialog-header">
+        <h2 id="receiptDialogTitle" class="dialog-title">
+          {{ receiptState.mode === 'payment' ? 'Payment receipt' : 'Customer ledger receipt' }}
+        </h2>
+        <button type="button" class="dialog-close-btn" @click="closeDialog('receiptDialogRef')" aria-label="Close">
+          <i class="bi bi-x-lg"></i>
+        </button>
+      </div>
+
+      <div v-if="receiptLedger" class="dialog-body">
+        <div class="printable-receipt">
+          <div class="text-center">
+            <div class="fw-bold fs-6">{{ settings.shopName || 'Shohag Shop' }}</div>
+            <div class="small" style="color: #52635D;">
+              {{ receiptState.mode === 'payment' ? 'Installment Payment Receipt' : 'Customer Due Statement' }}
+            </div>
+            <div class="small tabular" style="color: #52635D;">Date: {{ formatShortDate(today) }}</div>
+          </div>
+
+          <div class="receipt-divider"></div>
+
+          <div class="receipt-line">
+            <span>Customer</span>
+            <strong>{{ receiptLedger.customer.name }}</strong>
+          </div>
+          <div v-if="receiptLedger.customer.phone" class="receipt-line">
+            <span>Phone</span>
+            <span class="tabular">{{ receiptLedger.customer.phone }}</span>
+          </div>
+          <div class="receipt-line">
+            <span>Item</span>
+            <span>{{ receiptLedger.customer.product }}</span>
+          </div>
+
+          <div class="receipt-divider"></div>
+
+          <template v-if="receiptState.mode === 'payment' && receiptState.payment">
+            <div class="receipt-line">
+              <span>Paid amount</span>
+              <strong class="tabular">৳ {{ formatTaka(receiptState.payment.amount) }}</strong>
+            </div>
+            <div class="receipt-line">
+              <span>Method</span>
+              <span>{{ receiptState.payment.method }}</span>
+            </div>
+            <div class="receipt-line">
+              <span>Payment date</span>
+              <span class="tabular">{{ formatShortDate(receiptState.payment.paymentDate) }}</span>
+            </div>
+            <div v-if="receiptState.payment.note" class="receipt-line">
+              <span>Note</span>
+              <span>{{ receiptState.payment.note }}</span>
+            </div>
+            <div class="receipt-divider"></div>
+          </template>
+
+          <div class="receipt-line">
+            <span>Total due</span>
+            <span class="tabular">৳ {{ formatTaka(receiptLedger.customer.totalDue) }}</span>
+          </div>
+          <div class="receipt-line">
+            <span>Total paid</span>
+            <span class="tabular">৳ {{ formatTaka(receiptLedger.totalPaid) }}</span>
+          </div>
+          <div class="receipt-line fw-bold fs-6 mt-1">
+            <span>Remaining due</span>
+            <span class="tabular">৳ {{ formatTaka(receiptLedger.remainingDue) }}</span>
+          </div>
+          <div v-if="receiptLedger.nextDue" class="receipt-line small mt-1" style="color: #52635D;">
+            <span>Next due</span>
+            <span class="tabular">৳ {{ formatTaka(receiptLedger.nextDue.due) }} on {{ formatShortDate(receiptLedger.nextDue.dueDate) }}</span>
+          </div>
+
+          <template v-if="receiptState.mode === 'ledger' && receiptLedger.paymentsDesc.length">
+            <div class="receipt-divider"></div>
+            <div class="fw-semibold small mb-1">Recent payments</div>
+            <div v-for="p in receiptLedger.paymentsDesc.slice(0, 5)" :key="p.id" class="receipt-line small">
+              <span class="tabular">{{ formatShortDate(p.paymentDate) }} ({{ p.method }})</span>
+              <span class="tabular">৳ {{ formatTaka(p.amount) }}</span>
+            </div>
+          </template>
+
+          <div class="receipt-divider"></div>
+          <div class="text-center small" style="color: #52635D;">Thank you!</div>
+        </div>
+      </div>
+
+      <div v-if="receiptLedger" class="dialog-footer flex-wrap">
+        <a
+          v-if="phoneInfo(receiptLedger.customer.phone)"
+          :href="whatsAppReceiptUrl"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="btn btn-success flex-grow-1"
+        >
+          <i class="bi bi-whatsapp me-1"></i>WhatsApp
+        </a>
+        <button type="button" class="btn btn-outline-secondary flex-grow-1" @click="copyReceipt">
+          <i class="bi bi-clipboard me-1"></i>Copy
+        </button>
+        <button type="button" class="btn btn-accent flex-grow-1" style="min-height: 38px;" @click="printReceipt">
+          <i class="bi bi-printer me-1"></i>Print
+        </button>
+      </div>
+    </dialog>
+
+    <!-- DIALOG 5: Settings & Google Sheets Sync -->
+    <dialog id="settingsDialog" ref="settingsDialogRef" class="app-dialog" closedby="any" aria-labelledby="settingsDialogTitle">
+      <div class="dialog-header">
+        <h2 id="settingsDialogTitle" class="dialog-title">Settings & Google Sheets sync</h2>
+        <button type="button" class="dialog-close-btn" @click="closeDialog('settingsDialogRef')" aria-label="Close">
+          <i class="bi bi-x-lg"></i>
+        </button>
+      </div>
+
+      <div class="dialog-body">
+        <!-- Google Sheets Connection -->
+        <section class="mb-4">
+          <h3 class="h6 fw-bold mb-2">Google Sheets backend</h3>
+          <div class="mb-2">
+            <label for="sheetUrlInput" class="form-label small fw-semibold mb-1">Apps Script Web App URL</label>
+            <input
+              id="sheetUrlInput"
+              v-model.trim="settingsDraft.sheetUrl"
+              type="url"
+              class="form-control"
+              placeholder="https://script.google.com/macros/s/.../exec"
+              autocorrect="off"
+              autocapitalize="none"
+              spellcheck="false"
+            >
+          </div>
+
+          <div class="mb-2">
+            <label for="sheetPinInput" class="form-label small fw-semibold mb-1">Shop PIN (if enabled in Code.gs)</label>
+            <div class="input-group">
+              <input
+                id="sheetPinInput"
+                v-model.trim="settingsDraft.sheetPin"
+                :type="showPin ? 'text' : 'password'"
+                class="form-control"
+                placeholder="Optional PIN"
+                autocomplete="off"
+              >
+              <button
+                type="button"
+                class="btn btn-outline-secondary"
+                :aria-pressed="showPin"
+                :aria-label="showPin ? 'Hide PIN' : 'Show PIN'"
+                @click="showPin = !showPin"
+              >
+                <i class="bi" :class="showPin ? 'bi-eye-slash' : 'bi-eye'"></i>
+              </button>
+            </div>
+          </div>
+
+          <div class="d-flex flex-wrap gap-2 mt-2">
+            <button type="button" class="btn btn-accent btn-sm px-3" style="min-height: 38px;" :disabled="syncState.syncing || !settingsDraft.sheetUrl" @click="saveAndSyncSheet">
+              <i class="bi bi-arrow-repeat me-1"></i>Test &amp; Sync
+            </button>
+            <button type="button" class="btn btn-outline-secondary btn-sm" :disabled="syncState.syncing || !settingsDraft.sheetUrl" @click="pushAllToSheet">
+              Push local data to Sheet
+            </button>
+            <button v-if="settings.sheetUrl" type="button" class="btn btn-outline-danger btn-sm" @click="disconnectSheet">
+              Disconnect
+            </button>
+          </div>
+
+          <div v-if="syncState.lastError" class="field-error mt-2">{{ syncState.lastError }}</div>
+          <div v-else-if="syncState.lastSyncedAt" class="small mt-2" style="color: var(--ink-muted);">
+            Last synced: {{ syncState.lastSyncedAt }}
+            <span v-if="pendingQueue.length"> · {{ pendingQueue.length }} pending</span>
+          </div>
+          <div v-else class="small mt-2" style="color: var(--ink-muted);">
+            See <code>GOOGLE_SHEETS_SETUP.md</code> to get your Web App URL in 2 minutes.
+          </div>
+        </section>
+
+        <!-- Shop Preferences -->
+        <section class="mb-4 pt-3" style="border-top: 1px solid var(--border-line);">
+          <h3 class="h6 fw-bold mb-2">Shop preferences</h3>
+          <div class="row g-2 mb-3">
+            <div class="col-7">
+              <label for="shopNameInput" class="form-label small fw-semibold mb-1">Shop name</label>
+              <input id="shopNameInput" v-model="settingsDraft.shopName" type="text" class="form-control">
+            </div>
+            <div class="col-5">
+              <label for="defaultLmonthInput" class="form-label small fw-semibold mb-1">Default last %</label>
+              <input id="defaultLmonthInput" v-model.number="settingsDraft.defaultLmonthPct" type="number" min="0" max="100" class="form-control tabular">
+            </div>
+          </div>
+
+          <fieldset class="mb-2">
+            <legend class="form-label small fw-semibold mb-1">Appearance</legend>
+            <div class="radio-pill-group">
+              <div v-for="opt in themeOptions" :key="opt.value">
+                <input
+                  :id="'theme_' + opt.value"
+                  v-model="themeMode"
+                  type="radio"
+                  name="themeMode"
+                  :value="opt.value"
+                  class="radio-pill-input"
+                  @change="applyThemeChoice(opt.value)"
+                >
+                <label :for="'theme_' + opt.value" class="radio-pill-label">{{ opt.label }}</label>
+              </div>
+            </div>
+          </fieldset>
+        </section>
+
+        <!-- Backup & Data -->
+        <section class="pt-3" style="border-top: 1px solid var(--border-line);">
+          <h3 class="h6 fw-bold mb-2">Backup &amp; local data</h3>
+          <div class="d-flex flex-wrap gap-2">
+            <button type="button" class="btn btn-outline-secondary btn-sm" @click="exportJsonBackup">
+              <i class="bi bi-download me-1"></i>Export JSON
+            </button>
+            <button type="button" class="btn btn-outline-secondary btn-sm" @click="$refs.importFileRef.click()">
+              <i class="bi bi-upload me-1"></i>Import JSON
+            </button>
+            <input ref="importFileRef" type="file" accept="application/json,.json" class="visually-hidden" @change="importJsonBackup">
+
+            <button v-if="!confirmClearAll" type="button" class="btn btn-outline-danger btn-sm ms-auto" @click="confirmClearAll = true">
+              Clear local data
+            </button>
+            <div v-else class="d-flex align-items-center gap-2 ms-auto">
+              <button type="button" class="btn btn-sm btn-danger" @click="clearAllLocalData">Confirm clear</button>
+              <button type="button" class="btn btn-sm btn-outline-secondary" @click="confirmClearAll = false">Cancel</button>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <div class="dialog-footer">
+        <button type="button" class="btn btn-accent px-4" style="min-height: 40px;" @click="savePreferencesAndClose">
+          Done
+        </button>
+      </div>
+    </dialog>
+  </div>
+
+  <script>
+    // === PURE DOMAIN FUNCTIONS ===
+    function formatTaka(amount) {
+      var n = Math.round(Number(amount) || 0);
+      return n.toLocaleString("en-IN");
+    }
+
+    function parseIsoDate(iso) {
+      var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || "").trim());
+      if (!m) return null;
+      return {
+        year: Number(m[1]),
+        month: Number(m[2]),
+        day: Number(m[3])
+      };
+    }
+
+    function isLeapYear(year) {
+      return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+    }
+
+    function daysInMonth(year, month) {
+      var lengths = [31, isLeapYear(year) ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+      return lengths[month - 1] || 30;
+    }
+
+    function pad2(n) {
+      return String(n).padStart(2, "0");
+    }
+
+    function addDaysIso(isoDate, daysToAdd) {
+      var add = Math.trunc(Number(daysToAdd) || 0);
+      if (typeof Temporal !== "undefined" && Temporal.PlainDate) {
+        try {
+          return Temporal.PlainDate.from(isoDate).add({ days: add }).toString();
+        } catch (e) {}
+      }
+      var p = parseIsoDate(isoDate);
+      if (!p) return isoDate;
+      var d = new Date(Date.UTC(p.year, p.month - 1, p.day + add));
+      return d.getUTCFullYear() + "-" + pad2(d.getUTCMonth() + 1) + "-" + pad2(d.getUTCDate());
+    }
+
+    function addMonthsIso(isoDate, monthsToAdd) {
+      var add = Math.trunc(Number(monthsToAdd) || 0);
+      if (typeof Temporal !== "undefined" && Temporal.PlainDate) {
+        try {
+          return Temporal.PlainDate.from(isoDate).add({ months: add }, { overflow: "constrain" }).toString();
+        } catch (e) {}
+      }
+      var p = parseIsoDate(isoDate);
+      if (!p) return isoDate;
+      var totalMonths = (p.year * 12 + (p.month - 1)) + add;
+      var targetYear = Math.floor(totalMonths / 12);
+      var targetMonth = ((totalMonths % 12) + 12) % 12 + 1;
+      var maxDay = daysInMonth(targetYear, targetMonth);
+      var targetDay = Math.min(p.day, maxDay);
+      return targetYear + "-" + pad2(targetMonth) + "-" + pad2(targetDay);
+    }
+
+    function daysBetweenIso(fromIso, toIso) {
+      if (typeof Temporal !== "undefined" && Temporal.PlainDate) {
+        try {
+          return Temporal.PlainDate.from(fromIso).until(Temporal.PlainDate.from(toIso), { largestUnit: "day" }).days;
+        } catch (e) {}
+      }
+      var a = parseIsoDate(fromIso);
+      var b = parseIsoDate(toIso);
+      if (!a || !b) return 0;
+      var utcA = Date.UTC(a.year, a.month - 1, a.day);
+      var utcB = Date.UTC(b.year, b.month - 1, b.day);
+      return Math.round((utcB - utcA) / 86400000);
+    }
+
+    function formatShortDate(isoDate) {
+      var p = parseIsoDate(isoDate);
+      if (!p) return String(isoDate || "");
+      var months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+      return p.day + " " + months[p.month - 1] + " " + p.year;
+    }
+
+    function todayIso() {
+      if (typeof Temporal !== "undefined" && Temporal.Now && Temporal.Now.plainDateISO) {
+        try {
+          return Temporal.Now.plainDateISO().toString();
+        } catch (e) {}
+      }
+      var d = new Date();
+      return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate());
+    }
+
+    function buildInstallmentSchedule(opts) {
+      var totalDue = Math.max(0, Math.round(Number(opts.totalDue) || 0));
+      var months = Math.max(1, Math.round(Number(opts.months) || 1));
+      var firstDueDate = opts.firstDueDate || todayIso();
+      var explicitTypical = Math.round(Number(opts.typicalEmi) || 0);
+      var explicitLast = Math.round(Number(opts.lastEmi) || 0);
+      var typical;
+      var last;
+
+      if (
+        opts.typicalEmi !== undefined &&
+        opts.lastEmi !== undefined &&
+        explicitTypical >= 0 &&
+        explicitLast >= 0 &&
+        explicitTypical * (months - 1) + explicitLast === totalDue
+      ) {
+        typical = explicitTypical;
+        last = explicitLast;
+      } else {
+        var lmonthPct = opts.lmonthPct === undefined || opts.lmonthPct === null ? 75 : Number(opts.lmonthPct);
+        var lmonth = Math.min(100, Math.max(0, Number.isFinite(lmonthPct) ? lmonthPct : 75)) / 100;
+        if (months === 1) {
+          typical = totalDue;
+          last = totalDue;
+        } else {
+          var denom = (months - 1) + lmonth;
+          typical = denom > 0 ? Math.round(totalDue / denom) : 0;
+          last = Math.max(0, totalDue - typical * (months - 1));
+        }
+      }
+
+      var schedule = [];
+      for (var i = 0; i < months; i++) {
+        var isLast = i === months - 1;
+        schedule.push({
+          index: i + 1,
+          dueDate: addMonthsIso(firstDueDate, i),
+          expected: isLast ? last : typical,
+          isLast: isLast
+        });
+      }
+      return schedule;
+    }
+
+    function computeCustomerLedger(customer, allPayments, today) {
+      var refToday = today || todayIso();
+      var totalDue = Math.max(0, Math.round(Number(customer.totalDue) || 0));
+      var payments = (allPayments || [])
+        .filter(function (p) { return p && p.customerId === customer.id; })
+        .slice()
+        .sort(function (a, b) {
+          if (a.paymentDate !== b.paymentDate) return a.paymentDate < b.paymentDate ? -1 : 1;
+          return String(a.createdAt || "") < String(b.createdAt || "") ? -1 : 1;
+        });
+
+      var totalPaid = 0;
+      for (var i = 0; i < payments.length; i++) {
+        totalPaid += Math.max(0, Math.round(Number(payments[i].amount) || 0));
+      }
+
+      var remainingDue = Math.max(0, totalDue - totalPaid);
+      var overpaid = Math.max(0, totalPaid - totalDue);
+
+      var rawSchedule = buildInstallmentSchedule({
+        totalDue: totalDue,
+        months: customer.months,
+        firstDueDate: customer.firstDueDate || customer.saleDate || refToday,
+        typicalEmi: customer.typicalEmi,
+        lastEmi: customer.lastEmi,
+        lmonthPct: customer.lmonthPct
+      });
+
+      var pool = totalPaid;
+      var schedule = [];
+      var overdueAmount = 0;
+      var dueTodayAmount = 0;
+      var firstOverdue = null;
+      var nextDue = null;
+
+      for (var j = 0; j < rawSchedule.length; j++) {
+        var item = rawSchedule[j];
+        var paidHere = Math.min(item.expected, pool);
+        pool = Math.max(0, pool - paidHere);
+        var dueHere = Math.max(0, item.expected - paidHere);
+        var state = dueHere === 0 ? "paid" : (paidHere > 0 ? "partial" : "unpaid");
+        var daysDiff = daysBetweenIso(refToday, item.dueDate);
+        var isOverdue = dueHere > 0 && item.dueDate < refToday;
+        var isDueToday = dueHere > 0 && item.dueDate === refToday;
+        var isDueSoon = dueHere > 0 && item.dueDate > refToday && daysDiff <= 7;
+
+        if (isOverdue) {
+          overdueAmount += dueHere;
+          if (!firstOverdue) firstOverdue = { dueDate: item.dueDate, due: dueHere };
+        }
+        if (isDueToday) {
+          dueTodayAmount += dueHere;
+        }
+
+        var row = {
+          index: item.index,
+          dueDate: item.dueDate,
+          expected: item.expected,
+          isLast: item.isLast,
+          paid: paidHere,
+          due: dueHere,
+          state: state,
+          daysDiff: daysDiff,
+          isOverdue: isOverdue,
+          isDueToday: isDueToday,
+          isDueSoon: isDueSoon
+        };
+        schedule.push(row);
+        if (!nextDue && dueHere > 0) {
+          nextDue = row;
+        }
+      }
+
+      var dueTillToday = overdueAmount + dueTodayAmount;
+      var overdueDays = firstOverdue ? daysBetweenIso(firstOverdue.dueDate, refToday) : 0;
+      var progressPct = totalDue > 0 ? Math.min(100, Math.round((totalPaid / totalDue) * 100)) : 100;
+
+      var statusCategory = "upcoming";
+      if (remainingDue === 0) {
+        statusCategory = "paid";
+      } else if (overdueAmount > 0) {
+        statusCategory = "overdue";
+      } else if (nextDue && (nextDue.isDueToday || nextDue.isDueSoon)) {
+        statusCategory = "due_soon";
+      }
+
+      var suggestedAmount = dueTillToday > 0 ? dueTillToday : (nextDue ? nextDue.due : 0);
+      var lastPayment = payments.length ? payments[payments.length - 1] : null;
+
+      return {
+        customer: customer,
+        payments: payments,
+        paymentsDesc: payments.slice().reverse(),
+        totalPaid: totalPaid,
+        remainingDue: remainingDue,
+        overpaid: overpaid,
+        schedule: schedule,
+        overdueAmount: overdueAmount,
+        dueTodayAmount: dueTodayAmount,
+        dueTillToday: dueTillToday,
+        overdueDays: overdueDays,
+        nextDue: nextDue,
+        progressPct: progressPct,
+        statusCategory: statusCategory,
+        suggestedAmount: suggestedAmount,
+        lastPayment: lastPayment
+      };
+    }
+
+    function computeDashboardMetrics(ledgers, allPayments, today) {
+      var refToday = today || todayIso();
+      var thisMonth = refToday.slice(0, 7);
+      var totalRemainingDue = 0;
+      var totalFinanced = 0;
+      var totalCollected = 0;
+      var overdueCount = 0;
+      var overdueTotal = 0;
+      var dueSoonCount = 0;
+      var activeCount = 0;
+      var paidCount = 0;
+
+      for (var i = 0; i < ledgers.length; i++) {
+        var l = ledgers[i];
+        totalRemainingDue += l.remainingDue;
+        totalFinanced += Math.max(0, Math.round(Number(l.customer.totalDue) || 0));
+        totalCollected += l.totalPaid;
+        if (l.statusCategory === "paid") {
+          paidCount++;
+        } else {
+          activeCount++;
+        }
+        if (l.statusCategory === "overdue") {
+          overdueCount++;
+          overdueTotal += l.overdueAmount;
+        } else if (l.statusCategory === "due_soon") {
+          dueSoonCount++;
+        }
+      }
+
+      var collectedToday = 0;
+      var collectedThisMonth = 0;
+      var payments = allPayments || [];
+      for (var j = 0; j < payments.length; j++) {
+        var p = payments[j];
+        var amt = Math.max(0, Math.round(Number(p.amount) || 0));
+        if (p.paymentDate === refToday) {
+          collectedToday += amt;
+        }
+        if (String(p.paymentDate || "").slice(0, 7) === thisMonth) {
+          collectedThisMonth += amt;
+        }
+      }
+
+      return {
+        totalRemainingDue: totalRemainingDue,
+        totalFinanced: totalFinanced,
+        totalCollected: totalCollected,
+        collectedToday: collectedToday,
+        collectedThisMonth: collectedThisMonth,
+        overdueCount: overdueCount,
+        overdueTotal: overdueTotal,
+        dueSoonCount: dueSoonCount,
+        activeCount: activeCount,
+        paidCount: paidCount
+      };
+    }
+
+    function normalizeBdPhone(raw) {
+      var cleaned = String(raw || "").trim().replace(/[\s\-().]/g, "");
+      if (!cleaned) return null;
+      if (cleaned.startsWith("+")) {
+        var intl = cleaned.slice(1).replace(/\D/g, "");
+        if (intl.length < 7) return null;
+        return { wa: intl, tel: "+" + intl, display: cleaned };
+      }
+      var digits = cleaned.replace(/\D/g, "");
+      if (digits.length < 7) return null;
+      if (/^01\d{9}$/.test(digits)) {
+        return { wa: "88" + digits, tel: "+88" + digits, display: digits };
+      }
+      if (/^8801\d{9}$/.test(digits)) {
+        return { wa: digits, tel: "+" + digits, display: "0" + digits.slice(3) };
+      }
+      return { wa: digits, tel: digits, display: digits };
+    }
+
+    function formatReceiptText(opts) {
+      var shopName = (opts.shopName || "Shohag Shop").trim();
+      var customer = opts.customer;
+      var ledger = opts.ledger;
+      var payment = opts.payment;
+      var mode = opts.mode || "ledger";
+      var lines = [];
+
+      if (mode === "reminder") {
+        lines.push("*" + shopName + "* — Installment Reminder");
+        lines.push("Assalamu Alaikum " + customer.name + ",");
+        lines.push("Item: " + customer.product);
+        if (ledger.overdueAmount > 0) {
+          lines.push("Overdue amount: ৳ " + formatTaka(ledger.overdueAmount) + " (" + ledger.overdueDays + " days)");
+        } else if (ledger.nextDue) {
+          lines.push("Upcoming EMI: ৳ " + formatTaka(ledger.nextDue.due) + " (Due: " + formatShortDate(ledger.nextDue.dueDate) + ")");
+        }
+        lines.push("Total remaining due: ৳ " + formatTaka(ledger.remainingDue));
+        lines.push("Please pay at your earliest convenience. Thank you!");
+        return lines.join("\n");
+      }
+
+      lines.push("*" + shopName + "*");
+      lines.push(mode === "payment" ? "Payment Receipt" : "Customer Due Statement");
+      lines.push("------------------------");
+      lines.push("Customer: " + customer.name);
+      lines.push("Item: " + customer.product);
+      if (mode === "payment" && payment) {
+        lines.push("Paid: ৳ " + formatTaka(payment.amount) + " (" + payment.method + ")");
+        lines.push("Date: " + formatShortDate(payment.paymentDate));
+        if (payment.note) lines.push("Note: " + payment.note);
+        lines.push("------------------------");
+      }
+      lines.push("Total Due: ৳ " + formatTaka(customer.totalDue));
+      lines.push("Total Paid: ৳ " + formatTaka(ledger.totalPaid));
+      lines.push("Remaining Due: ৳ " + formatTaka(ledger.remainingDue));
+      if (ledger.nextDue) {
+        lines.push("Next Due: ৳ " + formatTaka(ledger.nextDue.due) + " (" + formatShortDate(ledger.nextDue.dueDate) + ")");
+      }
+      lines.push("Thank you!");
+      return lines.join("\n");
+    }
+    // === END PURE DOMAIN FUNCTIONS ===
+
+    // === STORAGE & APP BOOTSTRAP ===
+    var STORAGE_KEYS = {
+      CUSTOMERS: "shohag_due_customers_v1",
+      PAYMENTS: "shohag_due_payments_v1",
+      QUEUE: "shohag_due_queue_v1",
+      SETTINGS: "shohag_due_settings_v1",
+      THEME: "shohag_due_theme",
+      INSTALL_SEEN: "shohag_due_install_prompt_seen"
+    };
+
+    function safeReadJson(key, fallback) {
+      try {
+        var raw = localStorage.getItem(key);
+        if (!raw) return fallback;
+        return JSON.parse(raw);
+      } catch (e) {
+        return fallback;
+      }
+    }
+
+    function safeWriteJson(key, value) {
+      try {
+        localStorage.setItem(key, JSON.stringify(value));
+      } catch (e) {}
+    }
+
+    function generateId(prefix) {
+      if (typeof crypto !== "undefined" && crypto.randomUUID) {
+        return prefix + "_" + crypto.randomUUID().slice(0, 12);
+      }
+      return prefix + "_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 7);
+    }
+
+    function parseNumInput(val) {
+      var cleaned = String(val === undefined || val === null ? "" : val).replace(/[,\s৳]/g, "");
+      var n = Number(cleaned);
+      return Number.isFinite(n) ? n : 0;
+    }
+
+    function setupDialogLightDismissFallback() {
+      if ("closedBy" in HTMLDialogElement.prototype) return;
+      var dialogs = document.querySelectorAll('dialog[closedby="any"]');
+      var outside = function (e, dlg) {
+        var r = dlg.getBoundingClientRect();
+        return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+      };
+      dialogs.forEach(function (dlg) {
+        var pressedOutside = false;
+        dlg.addEventListener("pointerdown", function (e) {
+          pressedOutside = outside(e, dlg);
+        });
+        dlg.addEventListener("pointerup", function (e) {
+          if (pressedOutside && outside(e, dlg)) dlg.close();
+          pressedOutside = false;
+        });
+      });
+    }
+
+    function mountApp() {
+      const { createApp, ref, reactive, computed, watch, nextTick, onMounted } = Vue;
+
+      createApp({
+        setup() {
+          const today = ref(todayIso());
+          const customers = ref(safeReadJson(STORAGE_KEYS.CUSTOMERS, []));
+          const payments = ref(safeReadJson(STORAGE_KEYS.PAYMENTS, []));
+          const pendingQueue = ref(safeReadJson(STORAGE_KEYS.QUEUE, []));
+          const settings = reactive(Object.assign({
+            shopName: "Shohag Shop",
+            defaultLmonthPct: 75,
+            sheetUrl: "",
+            sheetPin: ""
+          }, safeReadJson(STORAGE_KEYS.SETTINGS, {})));
+
+          const searchQuery = ref("");
+          const filter = ref("all");
+          const sortBy = ref("priority");
+
+          const syncState = reactive({
+            syncing: false,
+            lastSyncedAt: "",
+            lastError: ""
+          });
+
+          const canInstall = ref(Boolean(window.__deferredInstallPrompt));
+          const showInstallBanner = ref(false);
+
+          const toast = reactive({
+            visible: false,
+            message: "",
+            receiptCustomerId: null,
+            receiptPayment: null
+          });
+          let toastTimer = null;
+
+          // Theme state
+          const themeMode = ref((function () {
+            try {
+              var s = localStorage.getItem(STORAGE_KEYS.THEME);
+              return (s === "light" || s === "dark") ? s : "system";
+            } catch (e) {
+              return "system";
+            }
+          })());
+          const themeOptions = [
+            { value: "system", label: "System" },
+            { value: "light", label: "Light" },
+            { value: "dark", label: "Dark" }
+          ];
+
+          function applyThemeToDom(mode) {
+            var scheme = (mode === "light" || mode === "dark") ? mode : "light dark";
+            var meta = document.querySelector('meta[name="color-scheme"]');
+            if (meta) meta.content = scheme;
+            var prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+            var isDark = mode === "dark" ? true : (mode === "light" ? false : prefersDark);
+            document.documentElement.setAttribute("data-bs-theme", isDark ? "dark" : "light");
+          }
+
+          function applyThemeChoice(mode) {
+            themeMode.value = mode;
+            try {
+              if (mode === "light" || mode === "dark") {
+                localStorage.setItem(STORAGE_KEYS.THEME, mode);
+              } else {
+                localStorage.removeItem(STORAGE_KEYS.THEME);
+              }
+            } catch (e) {}
+            applyThemeToDom(mode);
+          }
+
+          // Dialog refs
+          const customerDialogRef = ref(null);
+          const paymentDialogRef = ref(null);
+          const detailDialogRef = ref(null);
+          const receiptDialogRef = ref(null);
+          const settingsDialogRef = ref(null);
+          const custNameInputRef = ref(null);
+          const custProductInputRef = ref(null);
+          const custTotalDueInputRef = ref(null);
+          const payAmountInputRef = ref(null);
+          const importFileRef = ref(null);
+
+          // Form states
+          const customerForm = reactive({
+            id: "",
+            name: "",
+            phone: "",
+            product: "",
+            address: "",
+            notes: "",
+            calcMode: false,
+            marketPrice: "",
+            downPayment: "",
+            interestRate: "19",
+            totalDue: "",
+            months: 6,
+            lmonthPct: 75,
+            customSplit: false,
+            typicalEmi: 0,
+            lastEmi: 0,
+            saleDate: todayIso(),
+            firstDueDate: addMonthsIso(todayIso(), 1),
+            firstDueTouched: false
+          });
+          const customerErrors = reactive({ name: "", product: "", totalDue: "" });
+
+          const paymentTargetId = ref("");
+          const paymentForm = reactive({
+            amount: "",
+            paymentDate: todayIso(),
+            method: "Cash",
+            note: "",
+            openReceipt: false
+          });
+          const paymentError = ref("");
+
+          const detailCustomerId = ref("");
+          const detailTab = ref("schedule");
+          const confirmDeleteCustomerId = ref(null);
+          const confirmDeletePaymentId = ref(null);
+
+          const receiptState = reactive({
+            customerId: "",
+            payment: null,
+            mode: "ledger"
+          });
+
+          const settingsDraft = reactive({
+            shopName: settings.shopName,
+            defaultLmonthPct: settings.defaultLmonthPct,
+            sheetUrl: settings.sheetUrl,
+            sheetPin: settings.sheetPin
+          });
+          const showPin = ref(false);
+          const confirmClearAll = ref(false);
+
+          // Persistence watchers
+          watch(customers, (val) => safeWriteJson(STORAGE_KEYS.CUSTOMERS, val), { deep: true });
+          watch(payments, (val) => safeWriteJson(STORAGE_KEYS.PAYMENTS, val), { deep: true });
+          watch(pendingQueue, (val) => safeWriteJson(STORAGE_KEYS.QUEUE, val), { deep: true });
+
+          // Computed ledgers & dashboard
+          const ledgers = computed(() =>
+            customers.value.map((c) => computeCustomerLedger(c, payments.value, today.value))
+          );
+
+          const metrics = computed(() =>
+            computeDashboardMetrics(ledgers.value, payments.value, today.value)
+          );
+
+          const collectionPct = computed(() => {
+            if (metrics.value.totalFinanced <= 0) return 0;
+            return Math.min(100, Math.round((metrics.value.totalCollected / metrics.value.totalFinanced) * 100));
+          });
+
+          const hasSampleCustomers = computed(() =>
+            customers.value.some((c) => String(c.id || "").startsWith("sample_"))
+          );
+
+          const filteredLedgers = computed(() => {
+            var q = searchQuery.value.trim().toLowerCase();
+            var list = ledgers.value.filter((item) => {
+              if (filter.value !== "all" && item.statusCategory !== filter.value) return false;
+              if (!q) return true;
+              var c = item.customer;
+              return (
+                String(c.name || "").toLowerCase().includes(q) ||
+                String(c.phone || "").toLowerCase().includes(q) ||
+                String(c.product || "").toLowerCase().includes(q)
+              );
+            });
+
+            var priorityWeight = { overdue: 0, due_soon: 1, upcoming: 2, paid: 3 };
+            return list.slice().sort((a, b) => {
+              if (sortBy.value === "due_desc") {
+                return b.remainingDue - a.remainingDue;
+              }
+              if (sortBy.value === "name") {
+                return String(a.customer.name || "").localeCompare(String(b.customer.name || ""));
+              }
+              var pa = priorityWeight[a.statusCategory];
+              var pb = priorityWeight[b.statusCategory];
+              if (pa !== pb) return pa - pb;
+              if (a.statusCategory === "overdue" && b.statusCategory === "overdue") {
+                return b.overdueDays - a.overdueDays;
+              }
+              if (a.nextDue && b.nextDue && a.nextDue.dueDate !== b.nextDue.dueDate) {
+                return a.nextDue.dueDate < b.nextDue.dueDate ? -1 : 1;
+              }
+              return b.remainingDue - a.remainingDue;
+            });
+          });
+
+          const syncDotClass = computed(() => {
+            if (!settings.sheetUrl) return "sync-dot-local";
+            if (syncState.lastError) return "sync-dot-error";
+            if (pendingQueue.value.length > 0) return "sync-dot-pending";
+            return "sync-dot-ok";
+          });
+
+          const syncLabel = computed(() => {
+            if (!settings.sheetUrl) return "Local only";
+            if (syncState.syncing) return "Syncing";
+            if (syncState.lastError) return "Sync error";
+            if (pendingQueue.value.length > 0) return pendingQueue.value.length + " pending";
+            return "Sheet synced";
+          });
+
+          const previewScheduleSummary = computed(() => {
+            var totalDue = Math.max(0, Math.round(parseNumInput(customerForm.totalDue)));
+            var months = Math.max(1, Math.round(Number(customerForm.months) || 1));
+            var sched = buildInstallmentSchedule({
+              totalDue: totalDue,
+              months: months,
+              firstDueDate: customerForm.firstDueDate || today.value,
+              typicalEmi: customerForm.customSplit ? customerForm.typicalEmi : undefined,
+              lastEmi: customerForm.customSplit ? customerForm.lastEmi : undefined,
+              lmonthPct: customerForm.lmonthPct
+            });
+            return {
+              typical: sched[0] ? sched[0].expected : 0,
+              last: sched[sched.length - 1] ? sched[sched.length - 1].expected : 0
+            };
+          });
+
+          const paymentTargetLedger = computed(() =>
+            ledgers.value.find((l) => l.customer.id === paymentTargetId.value) || null
+          );
+
+          const previewRemainingAfterPayment = computed(() => {
+            if (!paymentTargetLedger.value) return 0;
+            var amt = Math.max(0, Math.round(parseNumInput(paymentForm.amount)));
+            return Math.max(0, paymentTargetLedger.value.remainingDue - amt);
+          });
+
+          const detailLedger = computed(() =>
+            ledgers.value.find((l) => l.customer.id === detailCustomerId.value) || null
+          );
+
+          const receiptLedger = computed(() =>
+            ledgers.value.find((l) => l.customer.id === receiptState.customerId) || null
+          );
+
+          const whatsAppReceiptUrl = computed(() => {
+            if (!receiptLedger.value) return "#";
+            var pInfo = normalizeBdPhone(receiptLedger.value.customer.phone);
+            if (!pInfo) return "#";
+            var text = formatReceiptText({
+              shopName: settings.shopName,
+              customer: receiptLedger.value.customer,
+              ledger: receiptLedger.value,
+              payment: receiptState.payment,
+              mode: receiptState.mode
+            });
+            return "https://wa.me/" + pInfo.wa + "?text=" + encodeURIComponent(text);
+          });
+
+          // Helpers
+          function showToast(msg, receiptCustomerId, receiptPayment) {
+            if (toastTimer) clearTimeout(toastTimer);
+            toast.message = msg;
+            toast.receiptCustomerId = receiptCustomerId || null;
+            toast.receiptPayment = receiptPayment || null;
+            toast.visible = true;
+            toastTimer = setTimeout(() => {
+              toast.visible = false;
+            }, 4500);
+          }
+
+          function openToastReceipt() {
+            if (!toast.receiptCustomerId) return;
+            var cid = toast.receiptCustomerId;
+            var pay = toast.receiptPayment;
+            toast.visible = false;
+            openReceiptDialog(cid, pay, pay ? "payment" : "ledger");
+          }
+
+          function closeDialog(refName) {
+            var map = {
+              customerDialogRef: customerDialogRef.value,
+              paymentDialogRef: paymentDialogRef.value,
+              detailDialogRef: detailDialogRef.value,
+              receiptDialogRef: receiptDialogRef.value,
+              settingsDialogRef: settingsDialogRef.value
+            };
+            var dlg = map[refName];
+            if (dlg && dlg.open) dlg.close();
+          }
+
+          function phoneInfo(raw) {
+            return normalizeBdPhone(raw);
+          }
+
+          function statusBadgeClass(item) {
+            if (item.statusCategory === "paid") return "status-paid";
+            if (item.statusCategory === "overdue") return "status-overdue";
+            if (item.statusCategory === "due_soon") return "status-soon";
+            return "status-upcoming";
+          }
+
+          function statusBadgeText(item) {
+            if (item.statusCategory === "paid") return "Paid off";
+            if (item.statusCategory === "overdue") return "Overdue " + item.overdueDays + "d";
+            if (item.nextDue && item.nextDue.isDueToday) return "Due today";
+            if (item.nextDue && item.nextDue.isDueSoon) return "Due in " + item.nextDue.daysDiff + "d";
+            return "On track";
+          }
+
+          function whatsAppReminderUrl(item) {
+            var pInfo = normalizeBdPhone(item.customer.phone);
+            if (!pInfo) return "#";
+            var text = formatReceiptText({
+              shopName: settings.shopName,
+              customer: item.customer,
+              ledger: item,
+              mode: "reminder"
+            });
+            return "https://wa.me/" + pInfo.wa + "?text=" + encodeURIComponent(text);
+          }
+
+          // Customer Form Actions
+          function recalcFromCashPrice() {
+            var market = Math.max(0, parseNumInput(customerForm.marketPrice));
+            var down = Math.max(0, parseNumInput(customerForm.downPayment));
+            var rate = Math.max(0, parseNumInput(customerForm.interestRate));
+            var rem = Math.max(0, market - down);
+            var total = Math.round(rem + rem * (rate / 100));
+            customerForm.totalDue = String(total);
+            clearCustomerError("totalDue");
+          }
+
+          function onSaleDateChange() {
+            if (!customerForm.firstDueTouched && customerForm.saleDate) {
+              customerForm.firstDueDate = addMonthsIso(customerForm.saleDate, 1);
+            }
+          }
+
+          function validateCustomerField(field) {
+            if (field === "name") {
+              customerErrors.name = customerForm.name.trim() ? "" : "Enter customer name.";
+            } else if (field === "product") {
+              customerErrors.product = customerForm.product.trim() ? "" : "Enter product or item name.";
+            } else if (field === "totalDue") {
+              var val = Math.round(parseNumInput(customerForm.totalDue));
+              customerErrors.totalDue = val > 0 ? "" : "Enter a total due amount greater than 0.";
+            }
+          }
+
+          function clearCustomerError(field) {
+            customerErrors[field] = "";
+          }
+
+          function openNewCustomerDialog() {
+            var t = today.value;
+            Object.assign(customerForm, {
+              id: "",
+              name: "",
+              phone: "",
+              product: "",
+              address: "",
+              notes: "",
+              calcMode: false,
+              marketPrice: "",
+              downPayment: "",
+              interestRate: "19",
+              totalDue: "",
+              months: 6,
+              lmonthPct: settings.defaultLmonthPct ?? 75,
+              customSplit: false,
+              typicalEmi: 0,
+              lastEmi: 0,
+              saleDate: t,
+              firstDueDate: addMonthsIso(t, 1),
+              firstDueTouched: false
+            });
+            customerErrors.name = "";
+            customerErrors.product = "";
+            customerErrors.totalDue = "";
+            customerDialogRef.value.showModal();
+            nextTick(() => custNameInputRef.value && custNameInputRef.value.focus());
+          }
+
+          function openEditCustomerDialog(c) {
+            closeDialog("detailDialogRef");
+            Object.assign(customerForm, {
+              id: c.id,
+              name: c.name,
+              phone: c.phone,
+              product: c.product,
+              address: c.address,
+              notes: c.notes,
+              calcMode: false,
+              marketPrice: "",
+              downPayment: "",
+              interestRate: "19",
+              totalDue: String(c.totalDue),
+              months: c.months,
+              lmonthPct: c.lmonthPct,
+              customSplit: false,
+              typicalEmi: c.typicalEmi,
+              lastEmi: c.lastEmi,
+              saleDate: c.saleDate || today.value,
+              firstDueDate: c.firstDueDate || addMonthsIso(today.value, 1),
+              firstDueTouched: true
+            });
+            customerErrors.name = "";
+            customerErrors.product = "";
+            customerErrors.totalDue = "";
+            customerDialogRef.value.showModal();
+            nextTick(() => custNameInputRef.value && custNameInputRef.value.focus());
+          }
+
+          function saveCustomer() {
+            validateCustomerField("name");
+            validateCustomerField("product");
+            validateCustomerField("totalDue");
+
+            if (customerErrors.name) {
+              custNameInputRef.value && custNameInputRef.value.focus();
+              return;
+            }
+            if (customerErrors.product) {
+              custProductInputRef.value && custProductInputRef.value.focus();
+              return;
+            }
+            if (customerErrors.totalDue) {
+              custTotalDueInputRef.value && custTotalDueInputRef.value.focus();
+              return;
+            }
+
+            var nowIso = new Date().toISOString();
+            var existing = customerForm.id ? customers.value.find((c) => c.id === customerForm.id) : null;
+            var totalDue = Math.round(parseNumInput(customerForm.totalDue));
+            var months = Math.max(1, Math.min(24, Math.round(Number(customerForm.months) || 6)));
+            var lmonthPct = Math.min(100, Math.max(0, Number(customerForm.lmonthPct ?? 75)));
+            var sched = buildInstallmentSchedule({
+              totalDue: totalDue,
+              months: months,
+              firstDueDate: customerForm.firstDueDate || today.value,
+              typicalEmi: customerForm.customSplit ? customerForm.typicalEmi : undefined,
+              lastEmi: customerForm.customSplit ? customerForm.lastEmi : undefined,
+              lmonthPct: lmonthPct
+            });
+
+            var record = {
+              id: existing ? existing.id : generateId("cust"),
+              name: customerForm.name.trim(),
+              phone: customerForm.phone.trim(),
+              product: customerForm.product.trim(),
+              address: customerForm.address.trim(),
+              notes: customerForm.notes.trim(),
+              totalDue: totalDue,
+              months: months,
+              typicalEmi: sched[0] ? sched[0].expected : 0,
+              lastEmi: sched[sched.length - 1] ? sched[sched.length - 1].expected : 0,
+              lmonthPct: lmonthPct,
+              saleDate: customerForm.saleDate || today.value,
+              firstDueDate: customerForm.firstDueDate || addMonthsIso(today.value, 1),
+              createdAt: existing ? existing.createdAt : nowIso,
+              updatedAt: nowIso
+            };
+
+            if (existing) {
+              var idx = customers.value.findIndex((c) => c.id === existing.id);
+              customers.value.splice(idx, 1, record);
+              showToast("Customer updated");
+            } else {
+              customers.value.unshift(record);
+              showToast("Customer added");
+            }
+
+            closeDialog("customerDialogRef");
+            enqueueSyncOp("upsertCustomer", { customer: record });
+          }
+
+          function deleteCustomer(customerId) {
+            confirmDeleteCustomerId.value = null;
+            customers.value = customers.value.filter((c) => c.id !== customerId);
+            payments.value = payments.value.filter((p) => p.customerId !== customerId);
+            closeDialog("detailDialogRef");
+            showToast("Customer deleted");
+            enqueueSyncOp("deleteCustomer", { customerId: customerId });
+          }
+
+          // Payment Actions
+          function openPaymentDialog(customerId) {
+            var ledger = ledgers.value.find((l) => l.customer.id === customerId);
+            if (!ledger) return;
+            paymentTargetId.value = customerId;
+            paymentForm.amount = ledger.suggestedAmount > 0 ? String(ledger.suggestedAmount) : String(ledger.remainingDue);
+            paymentForm.paymentDate = today.value;
+            paymentForm.method = "Cash";
+            paymentForm.note = "";
+            paymentForm.openReceipt = false;
+            paymentError.value = "";
+            paymentDialogRef.value.showModal();
+            nextTick(() => payAmountInputRef.value && payAmountInputRef.value.focus());
+          }
+
+          function openPaymentFromDetail(customerId) {
+            closeDialog("detailDialogRef");
+            openPaymentDialog(customerId);
+          }
+
+          function savePayment() {
+            var amt = Math.round(parseNumInput(paymentForm.amount));
+            if (amt <= 0) {
+              paymentError.value = "Enter an amount greater than 0.";
+              payAmountInputRef.value && payAmountInputRef.value.focus();
+              return;
+            }
+            var record = {
+              id: generateId("pay"),
+              customerId: paymentTargetId.value,
+              amount: amt,
+              paymentDate: paymentForm.paymentDate || today.value,
+              method: paymentForm.method || "Cash",
+              note: paymentForm.note.trim(),
+              createdAt: new Date().toISOString()
+            };
+            payments.value.push(record);
+            var openRcpt = paymentForm.openReceipt;
+            closeDialog("paymentDialogRef");
+            enqueueSyncOp("addPayment", { payment: record });
+
+            if (openRcpt) {
+              openReceiptDialog(record.customerId, record, "payment");
+            } else {
+              showToast("Saved ৳ " + formatTaka(amt) + " payment", record.customerId, record);
+            }
+          }
+
+          function deletePayment(paymentId) {
+            confirmDeletePaymentId.value = null;
+            payments.value = payments.value.filter((p) => p.id !== paymentId);
+            showToast("Payment removed");
+            enqueueSyncOp("deletePayment", { paymentId: paymentId });
+          }
+
+          // Detail & Receipt Dialogs
+          function openDetailDialog(customerId) {
+            detailCustomerId.value = customerId;
+            detailTab.value = "schedule";
+            confirmDeleteCustomerId.value = null;
+            confirmDeletePaymentId.value = null;
+            detailDialogRef.value.showModal();
+          }
+
+          function openReceiptDialog(customerId, payment, mode) {
+            receiptState.customerId = customerId;
+            receiptState.payment = payment || null;
+            receiptState.mode = mode || (payment ? "payment" : "ledger");
+            receiptDialogRef.value.showModal();
+          }
+
+          async function copyReceipt() {
+            if (!receiptLedger.value) return;
+            var text = formatReceiptText({
+              shopName: settings.shopName,
+              customer: receiptLedger.value.customer,
+              ledger: receiptLedger.value,
+              payment: receiptState.payment,
+              mode: receiptState.mode
+            });
+            try {
+              await navigator.clipboard.writeText(text);
+              showToast("Receipt copied");
+            } catch (e) {
+              var ta = document.createElement("textarea");
+              ta.value = text;
+              document.body.appendChild(ta);
+              ta.select();
+              document.execCommand("copy");
+              document.body.removeChild(ta);
+              showToast("Receipt copied");
+            }
+          }
+
+          function printReceipt() {
+            window.print();
+          }
+
+          // Google Sheets Sync Engine
+          async function callAppsScript(payload) {
+            var url = settings.sheetUrl.trim();
+            if (!url) throw new Error("Google Sheets URL not configured");
+            var body = Object.assign({}, payload, { pin: settings.sheetPin || "" });
+            var res = await fetch(url, {
+              method: "POST",
+              mode: "cors",
+              redirect: "follow",
+              headers: { "Content-Type": "text/plain;charset=utf-8" },
+              body: JSON.stringify(body)
+            });
+            if (!res.ok) throw new Error("HTTP " + res.status);
+            var data = await res.json();
+            if (!data || !data.ok) {
+              throw new Error((data && data.error) || "Apps Script returned an error");
+            }
+            return data;
+          }
+
+          function enqueueSyncOp(action, payload) {
+            if (!settings.sheetUrl) return;
+            pendingQueue.value.push({
+              id: generateId("q"),
+              action: action,
+              payload: payload,
+              createdAt: new Date().toISOString()
+            });
+            if (navigator.onLine) {
+              syncNow(false);
+            }
+          }
+
+          async function syncNow(showFeedback) {
+            if (!settings.sheetUrl || syncState.syncing) return;
+            syncState.syncing = true;
+            syncState.lastError = "";
+            try {
+              // 1. Flush pending mutations in order
+              while (pendingQueue.value.length > 0) {
+                var item = pendingQueue.value[0];
+                await callAppsScript(Object.assign({ action: item.action }, item.payload));
+                pendingQueue.value.shift();
+              }
+              // 2. Pull authoritative Sheet state
+              var data = await callAppsScript({ action: "sync" });
+              if (Array.isArray(data.customers)) customers.value = data.customers;
+              if (Array.isArray(data.payments)) payments.value = data.payments;
+              syncState.lastSyncedAt = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+              if (showFeedback) showToast("Synced with Google Sheets");
+            } catch (err) {
+              syncState.lastError = String(err && err.message ? err.message : err);
+              if (showFeedback) showToast("Sync failed: " + syncState.lastError);
+            } finally {
+              syncState.syncing = false;
+            }
+          }
+
+          // Settings & Backup Actions
+          function openSettingsDialog() {
+            settingsDraft.shopName = settings.shopName;
+            settingsDraft.defaultLmonthPct = settings.defaultLmonthPct;
+            settingsDraft.sheetUrl = settings.sheetUrl;
+            settingsDraft.sheetPin = settings.sheetPin;
+            confirmClearAll.value = false;
+            settingsDialogRef.value.showModal();
+          }
+
+          function persistSettingsFromDraft() {
+            settings.shopName = (settingsDraft.shopName || "Shohag Shop").trim();
+            settings.defaultLmonthPct = Math.min(100, Math.max(0, Number(settingsDraft.defaultLmonthPct ?? 75)));
+            settings.sheetUrl = (settingsDraft.sheetUrl || "").trim();
+            settings.sheetPin = (settingsDraft.sheetPin || "").trim();
+            safeWriteJson(STORAGE_KEYS.SETTINGS, {
+              shopName: settings.shopName,
+              defaultLmonthPct: settings.defaultLmonthPct,
+              sheetUrl: settings.sheetUrl,
+              sheetPin: settings.sheetPin
+            });
+          }
+
+          async function saveAndSyncSheet() {
+            persistSettingsFromDraft();
+            await syncNow(true);
+          }
+
+          async function pushAllToSheet() {
+            persistSettingsFromDraft();
+            if (!settings.sheetUrl || syncState.syncing) return;
+            syncState.syncing = true;
+            syncState.lastError = "";
+            try {
+              var data = await callAppsScript({
+                action: "bulkPush",
+                customers: customers.value,
+                payments: payments.value
+              });
+              pendingQueue.value = [];
+              if (Array.isArray(data.customers)) customers.value = data.customers;
+              if (Array.isArray(data.payments)) payments.value = data.payments;
+              syncState.lastSyncedAt = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+              showToast("Pushed local data to Sheet");
+            } catch (err) {
+              syncState.lastError = String(err && err.message ? err.message : err);
+              showToast("Push failed: " + syncState.lastError);
+            } finally {
+              syncState.syncing = false;
+            }
+          }
+
+          function disconnectSheet() {
+            settingsDraft.sheetUrl = "";
+            settingsDraft.sheetPin = "";
+            pendingQueue.value = [];
+            syncState.lastError = "";
+            syncState.lastSyncedAt = "";
+            persistSettingsFromDraft();
+            showToast("Disconnected Google Sheet");
+          }
+
+          function savePreferencesAndClose() {
+            persistSettingsFromDraft();
+            closeDialog("settingsDialogRef");
+          }
+
+          function exportJsonBackup() {
+            var payload = {
+              app: "shohag-shop-due-tracker",
+              exportedAt: new Date().toISOString(),
+              customers: customers.value,
+              payments: payments.value
+            };
+            var blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+            var url = URL.createObjectURL(blob);
+            var a = document.createElement("a");
+            a.href = url;
+            a.download = "shohag-due-backup-" + today.value + ".json";
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast("Backup exported");
+          }
+
+          function importJsonBackup(e) {
+            var file = e.target && e.target.files && e.target.files[0];
+            if (!file) return;
+            var reader = new FileReader();
+            reader.onload = function () {
+              try {
+                var parsed = JSON.parse(String(reader.result || "{}"));
+                if (!Array.isArray(parsed.customers) || !Array.isArray(parsed.payments)) {
+                  throw new Error("Invalid backup format");
+                }
+                customers.value = parsed.customers;
+                payments.value = parsed.payments;
+                showToast("Backup imported (" + parsed.customers.length + " customers)");
+              } catch (err) {
+                showToast("Could not import backup file");
+              } finally {
+                e.target.value = "";
+              }
+            };
+            reader.readAsText(file);
+          }
+
+          function clearAllLocalData() {
+            customers.value = [];
+            payments.value = [];
+            pendingQueue.value = [];
+            confirmClearAll.value = false;
+            closeDialog("settingsDialogRef");
+            showToast("Local data cleared");
+          }
+
+          // Sample Data
+          function loadSampleCustomers() {
+            var t = today.value;
+            var twoMonthsAgo = addMonthsIso(t, -2);
+            var sampleCusts = [
+              {
+                id: "sample_cust_1",
+                name: "Rafiqul Islam",
+                phone: "01712000111",
+                product: "Walton Fridge 215L",
+                address: "Bazar Road, Ward 3",
+                notes: "Guarantor: Karim Mia",
+                totalDue: 28000,
+                months: 6,
+                typicalEmi: 4870,
+                lastEmi: 3650,
+                lmonthPct: 75,
+                saleDate: addMonthsIso(twoMonthsAgo, -1),
+                firstDueDate: twoMonthsAgo,
+                createdAt: new Date().toISOString(),
+                updatedAt: new Date().toISOString()
+              },
+              {
+                id: "sample_cust_2",
+                name: "Sadia Akter",
+                phone: "01819000222",
+                product: "Samsung A15 5G",
+                address: "Station Para",
+                notes: "",
+                totalDue: 18000,
+                months: 4,
+                typicalEmi: 4800,
+                lastEmi: 3600,
+                lmonthPct: 75,
+                saleDate: addMonthsIso(t, -1),
+                firstDueDate: addDaysIso(t, 3),
+                createdAt: new Date().toISOString(),
+                updatedAt: new Date().toISOString()
+              },
+              {
+                id: "sample_cust_3",
+                name: "Mizanur Rahman",
+                phone: "01911000333",
+                product: "Gazi 32\" Smart TV",
+                address: "College Gate",
+                notes: "Cleared early",
+                totalDue: 15000,
+                months: 3,
+                typicalEmi: 5455,
+                lastEmi: 4090,
+                lmonthPct: 75,
+                saleDate: addMonthsIso(t, -3),
+                firstDueDate: addMonthsIso(t, -2),
+                createdAt: new Date().toISOString(),
+                updatedAt: new Date().toISOString()
+              }
+            ];
+            var samplePays = [
+              {
+                id: "sample_pay_1",
+                customerId: "sample_cust_1",
+                amount: 3000,
+                paymentDate: addMonthsIso(t, -1),
+                method: "Cash",
+                note: "Partial 1st installment",
+                createdAt: new Date().toISOString()
+              },
+              {
+                id: "sample_pay_2",
+                customerId: "sample_cust_3",
+                amount: 15000,
+                paymentDate: addMonthsIso(t, -1),
+                method: "bKash",
+                note: "Full settlement",
+                createdAt: new Date().toISOString()
+              }
+            ];
+            customers.value = sampleCusts;
+            payments.value = samplePays;
+            showToast("Loaded 3 sample customers");
+          }
+
+          function clearSampleCustomers() {
+            var sampleIds = new Set(customers.value.filter((c) => String(c.id).startsWith("sample_")).map((c) => c.id));
+            customers.value = customers.value.filter((c) => !sampleIds.has(c.id));
+            payments.value = payments.value.filter((p) => !sampleIds.has(p.customerId));
+            showToast("Sample customers cleared");
+          }
+
+          // PWA Install
+          async function triggerInstall() {
+            var promptEvent = window.__deferredInstallPrompt;
+            if (!promptEvent) return;
+            promptEvent.prompt();
+            await promptEvent.userChoice;
+            window.__deferredInstallPrompt = null;
+            canInstall.value = false;
+            showInstallBanner.value = false;
+            try { localStorage.setItem(STORAGE_KEYS.INSTALL_SEEN, "1"); } catch (e) {}
+          }
+
+          function dismissInstallBanner() {
+            showInstallBanner.value = false;
+            try { localStorage.setItem(STORAGE_KEYS.INSTALL_SEEN, "1"); } catch (e) {}
+          }
+
+          onMounted(() => {
+            setupDialogLightDismissFallback();
+
+            // OS scheme change listener (keeps pinned user preference intact)
+            if (window.matchMedia) {
+              var mq = window.matchMedia("(prefers-color-scheme: dark)");
+              mq.addEventListener("change", function () {
+                applyThemeToDom(themeMode.value);
+              });
+            }
+
+            // Cross-tab theme sync
+            window.addEventListener("storage", function (e) {
+              if (e.key === STORAGE_KEYS.THEME) {
+                var nextMode = (e.newValue === "light" || e.newValue === "dark") ? e.newValue : "system";
+                themeMode.value = nextMode;
+                applyThemeToDom(nextMode);
+              }
+            });
+
+            // PWA install events
+            window.addEventListener("beforeinstallprompt", function (e) {
+              e.preventDefault();
+              window.__deferredInstallPrompt = e;
+              canInstall.value = true;
+            });
+            window.addEventListener("appinstalled", function () {
+              canInstall.value = false;
+              showInstallBanner.value = false;
+              window.__deferredInstallPrompt = null;
+            });
+
+            if (window.__deferredInstallPrompt) {
+              try {
+                if (!localStorage.getItem(STORAGE_KEYS.INSTALL_SEEN)) {
+                  showInstallBanner.value = true;
+                }
+              } catch (e) {}
+            }
+
+            // Online auto-sync
+            window.addEventListener("online", function () {
+              if (settings.sheetUrl) syncNow(false);
+            });
+
+            if (settings.sheetUrl && navigator.onLine) {
+              syncNow(false);
+            }
+          });
+
+          return {
+            today,
+            settings,
+            searchQuery,
+            filter,
+            sortBy,
+            ledgers,
+            filteredLedgers,
+            metrics,
+            collectionPct,
+            hasSampleCustomers,
+            pendingQueue,
+            syncState,
+            syncDotClass,
+            syncLabel,
+            canInstall,
+            showInstallBanner,
+            toast,
+            themeMode,
+            themeOptions,
+            applyThemeChoice,
+            customerDialogRef,
+            paymentDialogRef,
+            detailDialogRef,
+            receiptDialogRef,
+            settingsDialogRef,
+            custNameInputRef,
+            custProductInputRef,
+            custTotalDueInputRef,
+            payAmountInputRef,
+            importFileRef,
+            customerForm,
+            customerErrors,
+            previewScheduleSummary,
+            paymentForm,
+            paymentError,
+            paymentTargetLedger,
+            previewRemainingAfterPayment,
+            detailLedger,
+            detailTab,
+            confirmDeleteCustomerId,
+            confirmDeletePaymentId,
+            receiptState,
+            receiptLedger,
+            whatsAppReceiptUrl,
+            settingsDraft,
+            showPin,
+            confirmClearAll,
+            formatTaka,
+            formatShortDate,
+            phoneInfo,
+            statusBadgeClass,
+            statusBadgeText,
+            whatsAppReminderUrl,
+            closeDialog,
+            openNewCustomerDialog,
+            openEditCustomerDialog,
+            recalcFromCashPrice,
+            onSaleDateChange,
+            validateCustomerField,
+            clearCustomerError,
+            saveCustomer,
+            deleteCustomer,
+            openPaymentDialog,
+            openPaymentFromDetail,
+            savePayment,
+            deletePayment,
+            openDetailDialog,
+            openReceiptDialog,
+            openToastReceipt,
+            copyReceipt,
+            printReceipt,
+            openSettingsDialog,
+            saveAndSyncSheet,
+            pushAllToSheet,
+            disconnectSheet,
+            savePreferencesAndClose,
+            syncNow,
+            exportJsonBackup,
+            importJsonBackup,
+            clearAllLocalData,
+            loadSampleCustomers,
+            clearSampleCustomers,
+            triggerInstall,
+            dismissInstallBanner
+          };
+        }
+      }).mount("#app");
+    }
+
+    document.addEventListener("DOMContentLoaded", async function () {
+      if (typeof Temporal === "undefined") {
+        try {
+          var mod = await import("https://esm.sh/temporal-polyfill");
+          globalThis.Temporal = mod.Temporal;
+        } catch (e) {
+          // Offline or blocked: integer PlainDate fallback handles all calendar math cleanly
+        }
+      }
+      mountApp();
+
+      if ("serviceWorker" in navigator) {
+        navigator.serviceWorker.register("./sw.js").catch(function () {});
+      }
+    });
+  </script>
+</body>
+</html>

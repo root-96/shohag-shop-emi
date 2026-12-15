@@ -1,0 +1,424 @@
+/**
+ * Shohag Shop — Customer Due Tracker (Google Apps Script Backend)
+ *
+ * Tabs managed automatically:
+ * - Customers
+ * - Payments
+ * - Summary
+ *
+ * Security:
+ * Set DEFAULT_PIN below OR set a Script Property named "SHOP_PIN"
+ * in Project Settings -> Script properties. Leave empty ("") for no PIN.
+ */
+
+var DEFAULT_PIN = "";
+var CUSTOMERS_SHEET = "Customers";
+var PAYMENTS_SHEET = "Payments";
+var SUMMARY_SHEET = "Summary";
+
+var CUSTOMER_HEADERS = [
+  "id",
+  "name",
+  "phone",
+  "product",
+  "address",
+  "notes",
+  "totalDue",
+  "months",
+  "typicalEmi",
+  "lastEmi",
+  "lmonthPct",
+  "saleDate",
+  "firstDueDate",
+  "createdAt",
+  "updatedAt"
+];
+
+var PAYMENT_HEADERS = [
+  "id",
+  "customerId",
+  "amount",
+  "paymentDate",
+  "method",
+  "note",
+  "createdAt"
+];
+
+function getConfiguredPin_() {
+  try {
+    var prop = PropertiesService.getScriptProperties().getProperty("SHOP_PIN");
+    if (prop !== null && prop !== undefined && String(prop).trim() !== "") {
+      return String(prop).trim();
+    }
+  } catch (e) {}
+  return String(DEFAULT_PIN || "").trim();
+}
+
+function isAuthorized_(pin) {
+  var expected = getConfiguredPin_();
+  if (!expected) return true;
+  return String(pin || "").trim() === expected;
+}
+
+function jsonOut_(obj) {
+  return ContentService
+    .createTextOutput(JSON.stringify(obj))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+function formatDateCell_(val) {
+  if (val === null || val === undefined || val === "") return "";
+  if (Object.prototype.toString.call(val) === "[object Date]" && !isNaN(val.getTime())) {
+    return Utilities.formatDate(val, Session.getScriptTimeZone(), "yyyy-MM-dd");
+  }
+  var s = String(val).trim();
+  if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+  return s;
+}
+
+function formatIsoTimestamp_(val) {
+  if (val === null || val === undefined || val === "") return "";
+  if (Object.prototype.toString.call(val) === "[object Date]" && !isNaN(val.getTime())) {
+    return val.toISOString();
+  }
+  return String(val);
+}
+
+function ensureSheetWithHeaders_(ss, name, headers) {
+  var sheet = ss.getSheetByName(name);
+  var created = false;
+  if (!sheet) {
+    sheet = ss.insertSheet(name);
+    created = true;
+  }
+  if (sheet.getLastRow() === 0) {
+    sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
+    var headerRange = sheet.getRange(1, 1, 1, headers.length);
+    headerRange
+      .setBackground("#0B6E4F")
+      .setFontColor("#FFFFFF")
+      .setFontWeight("bold");
+    sheet.setFrozenRows(1);
+    created = true;
+  }
+  return { sheet: sheet, created: created };
+}
+
+function setupSheets() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+
+  var cInfo = ensureSheetWithHeaders_(ss, CUSTOMERS_SHEET, CUSTOMER_HEADERS);
+  var pInfo = ensureSheetWithHeaders_(ss, PAYMENTS_SHEET, PAYMENT_HEADERS);
+
+  if (cInfo.created) {
+    cInfo.sheet.setColumnWidths(1, CUSTOMER_HEADERS.length, 120);
+    cInfo.sheet.setColumnWidth(2, 160);
+    cInfo.sheet.setColumnWidth(4, 160);
+    cInfo.sheet.setColumnWidth(5, 200);
+    cInfo.sheet.setColumnWidth(6, 200);
+    cInfo.sheet.getRange("G2:G").setNumberFormat("৳#,##0");
+    cInfo.sheet.getRange("I2:J").setNumberFormat("৳#,##0");
+    cInfo.sheet.getRange("L2:M").setNumberFormat("@");
+  }
+
+  if (pInfo.created) {
+    pInfo.sheet.setColumnWidths(1, PAYMENT_HEADERS.length, 130);
+    pInfo.sheet.setColumnWidth(6, 220);
+    pInfo.sheet.getRange("C2:C").setNumberFormat("৳#,##0");
+    pInfo.sheet.getRange("D2:D").setNumberFormat("@");
+  }
+
+  var summary = ss.getSheetByName(SUMMARY_SHEET);
+  if (!summary) {
+    summary = ss.insertSheet(SUMMARY_SHEET, 0);
+    summary.getRange("A1:B1").setValues([["Shohag Shop — Due Summary", "Value"]]);
+    summary.getRange("A1:B1")
+      .setBackground("#0B6E4F")
+      .setFontColor("#FFFFFF")
+      .setFontWeight("bold");
+    summary.getRange("A2:B6").setValues([
+      ["Total Customers", "=COUNTA(Customers!A2:A)"],
+      ["Total Financed / Due Amount", "=SUM(Customers!G2:G)"],
+      ["Total Collected", "=SUM(Payments!C2:C)"],
+      ["Remaining Customer Due", "=B3-B4"],
+      ["Total Payment Entries", "=COUNTA(Payments!A2:A)"]
+    ]);
+    summary.getRange("B3:B5").setNumberFormat("৳#,##0");
+    summary.getRange("B2").setNumberFormat("#,##0");
+    summary.getRange("B6").setNumberFormat("#,##0");
+    summary.setColumnWidth(1, 240);
+    summary.setColumnWidth(2, 160);
+    summary.setFrozenRows(1);
+  }
+
+  return ss;
+}
+
+function readCustomers_(ss) {
+  var sheet = ss.getSheetByName(CUSTOMERS_SHEET);
+  if (!sheet || sheet.getLastRow() < 2) return [];
+  var rows = sheet.getRange(2, 1, sheet.getLastRow() - 1, CUSTOMER_HEADERS.length).getValues();
+  var out = [];
+  for (var i = 0; i < rows.length; i++) {
+    var r = rows[i];
+    if (!r[0]) continue;
+    out.push({
+      id: String(r[0]),
+      name: String(r[1] || ""),
+      phone: String(r[2] || ""),
+      product: String(r[3] || ""),
+      address: String(r[4] || ""),
+      notes: String(r[5] || ""),
+      totalDue: Math.round(Number(r[6]) || 0),
+      months: Math.max(1, Math.round(Number(r[7]) || 1)),
+      typicalEmi: Math.round(Number(r[8]) || 0),
+      lastEmi: Math.round(Number(r[9]) || 0),
+      lmonthPct: Number(r[10] === "" ? 75 : r[10]),
+      saleDate: formatDateCell_(r[11]),
+      firstDueDate: formatDateCell_(r[12]),
+      createdAt: formatIsoTimestamp_(r[13]),
+      updatedAt: formatIsoTimestamp_(r[14])
+    });
+  }
+  return out;
+}
+
+function readPayments_(ss) {
+  var sheet = ss.getSheetByName(PAYMENTS_SHEET);
+  if (!sheet || sheet.getLastRow() < 2) return [];
+  var rows = sheet.getRange(2, 1, sheet.getLastRow() - 1, PAYMENT_HEADERS.length).getValues();
+  var out = [];
+  for (var i = 0; i < rows.length; i++) {
+    var r = rows[i];
+    if (!r[0]) continue;
+    out.push({
+      id: String(r[0]),
+      customerId: String(r[1] || ""),
+      amount: Math.round(Number(r[2]) || 0),
+      paymentDate: formatDateCell_(r[3]),
+      method: String(r[4] || "Cash"),
+      note: String(r[5] || ""),
+      createdAt: formatIsoTimestamp_(r[6])
+    });
+  }
+  return out;
+}
+
+function customerToRow_(c) {
+  return [
+    String(c.id || ""),
+    String(c.name || ""),
+    String(c.phone || ""),
+    String(c.product || ""),
+    String(c.address || ""),
+    String(c.notes || ""),
+    Math.round(Number(c.totalDue) || 0),
+    Math.max(1, Math.round(Number(c.months) || 1)),
+    Math.round(Number(c.typicalEmi) || 0),
+    Math.round(Number(c.lastEmi) || 0),
+    Number(c.lmonthPct === undefined || c.lmonthPct === "" ? 75 : c.lmonthPct),
+    String(c.saleDate || ""),
+    String(c.firstDueDate || ""),
+    String(c.createdAt || new Date().toISOString()),
+    String(c.updatedAt || new Date().toISOString())
+  ];
+}
+
+function paymentToRow_(p) {
+  return [
+    String(p.id || ""),
+    String(p.customerId || ""),
+    Math.round(Number(p.amount) || 0),
+    String(p.paymentDate || ""),
+    String(p.method || "Cash"),
+    String(p.note || ""),
+    String(p.createdAt || new Date().toISOString())
+  ];
+}
+
+function findRowIndexById_(sheet, id) {
+  var lastRow = sheet.getLastRow();
+  if (lastRow < 2) return -1;
+  var ids = sheet.getRange(2, 1, lastRow - 1, 1).getValues();
+  var target = String(id);
+  for (var i = 0; i < ids.length; i++) {
+    if (String(ids[i][0]) === target) return i + 2;
+  }
+  return -1;
+}
+
+function upsertCustomer_(ss, c) {
+  if (!c || !c.id) throw new Error("Customer id is required");
+  var sheet = ss.getSheetByName(CUSTOMERS_SHEET);
+  var rowValues = customerToRow_(c);
+  var rowIdx = findRowIndexById_(sheet, c.id);
+  if (rowIdx > 0) {
+    sheet.getRange(rowIdx, 1, 1, CUSTOMER_HEADERS.length).setValues([rowValues]);
+  } else {
+    sheet.appendRow(rowValues);
+    var newRow = sheet.getLastRow();
+    sheet.getRange(newRow, 12, 1, 2).setNumberFormat("@");
+  }
+  return c;
+}
+
+function deleteCustomer_(ss, customerId) {
+  if (!customerId) throw new Error("customerId is required");
+  var cSheet = ss.getSheetByName(CUSTOMERS_SHEET);
+  var rowIdx = findRowIndexById_(cSheet, customerId);
+  if (rowIdx > 0) {
+    cSheet.deleteRow(rowIdx);
+  }
+  var pSheet = ss.getSheetByName(PAYMENTS_SHEET);
+  var pLast = pSheet.getLastRow();
+  if (pLast >= 2) {
+    var cIds = pSheet.getRange(2, 2, pLast - 1, 1).getValues();
+    for (var i = cIds.length - 1; i >= 0; i--) {
+      if (String(cIds[i][0]) === String(customerId)) {
+        pSheet.deleteRow(i + 2);
+      }
+    }
+  }
+}
+
+function addPayment_(ss, p) {
+  if (!p || !p.id || !p.customerId) throw new Error("Payment id and customerId are required");
+  var sheet = ss.getSheetByName(PAYMENTS_SHEET);
+  var existing = findRowIndexById_(sheet, p.id);
+  var rowValues = paymentToRow_(p);
+  if (existing > 0) {
+    sheet.getRange(existing, 1, 1, PAYMENT_HEADERS.length).setValues([rowValues]);
+  } else {
+    sheet.appendRow(rowValues);
+    var newRow = sheet.getLastRow();
+    sheet.getRange(newRow, 4, 1, 1).setNumberFormat("@");
+  }
+  return p;
+}
+
+function deletePayment_(ss, paymentId) {
+  if (!paymentId) throw new Error("paymentId is required");
+  var pSheet = ss.getSheetByName(PAYMENTS_SHEET);
+  var rowIdx = findRowIndexById_(pSheet, paymentId);
+  if (rowIdx > 0) {
+    pSheet.deleteRow(rowIdx);
+  }
+}
+
+function doGet(e) {
+  var params = (e && e.parameter) || {};
+  var action = String(params.action || "status");
+
+  if (action === "status" && !params.pin) {
+    return jsonOut({
+      ok: true,
+      service: "Shohag Shop Customer Due Tracker",
+      pinRequired: Boolean(getConfiguredPin_())
+    });
+  }
+
+  if (!isAuthorized_(params.pin)) {
+    return jsonOut({ ok: false, error: "Invalid PIN" });
+  }
+
+  var ss = setupSheets();
+  if (action === "sync") {
+    return jsonOut({
+      ok: true,
+      customers: readCustomers_(ss),
+      payments: readPayments_(ss),
+      serverTime: new Date().toISOString()
+    });
+  }
+
+  return jsonOut({ ok: true, service: "Shohag Shop Customer Due Tracker" });
+}
+
+function doPost(e) {
+  var lock = LockService.getScriptLock();
+  try {
+    lock.waitLock(15000);
+  } catch (lockErr) {
+    return jsonOut({ ok: false, error: "Server busy, please try again." });
+  }
+
+  try {
+    var raw = (e && e.postData && e.postData.contents) ? e.postData.contents : "{}";
+    var body = JSON.parse(raw);
+
+    if (!isAuthorized_(body.pin)) {
+      return jsonOut({ ok: false, error: "Invalid PIN" });
+    }
+
+    var ss = setupSheets();
+    var action = String(body.action || "sync");
+
+    if (action === "sync") {
+      return jsonOut({
+        ok: true,
+        customers: readCustomers_(ss),
+        payments: readPayments_(ss),
+        serverTime: new Date().toISOString()
+      });
+    }
+
+    if (action === "upsertCustomer") {
+      var savedCustomer = upsertCustomer_(ss, body.customer);
+      return jsonOut({
+        ok: true,
+        customer: savedCustomer,
+        serverTime: new Date().toISOString()
+      });
+    }
+
+    if (action === "deleteCustomer") {
+      deleteCustomer_(ss, body.customerId);
+      return jsonOut({
+        ok: true,
+        customerId: body.customerId,
+        serverTime: new Date().toISOString()
+      });
+    }
+
+    if (action === "addPayment") {
+      var savedPayment = addPayment_(ss, body.payment);
+      return jsonOut({
+        ok: true,
+        payment: savedPayment,
+        serverTime: new Date().toISOString()
+      });
+    }
+
+    if (action === "deletePayment") {
+      deletePayment_(ss, body.paymentId);
+      return jsonOut({
+        ok: true,
+        paymentId: body.paymentId,
+        serverTime: new Date().toISOString()
+      });
+    }
+
+    if (action === "bulkPush") {
+      var customers = Array.isArray(body.customers) ? body.customers : [];
+      var payments = Array.isArray(body.payments) ? body.payments : [];
+      for (var i = 0; i < customers.length; i++) {
+        upsertCustomer_(ss, customers[i]);
+      }
+      for (var j = 0; j < payments.length; j++) {
+        addPayment_(ss, payments[j]);
+      }
+      return jsonOut({
+        ok: true,
+        customers: readCustomers_(ss),
+        payments: readPayments_(ss),
+        serverTime: new Date().toISOString()
+      });
+    }
+
+    return jsonOut({ ok: false, error: "Unknown action: " + action });
+  } catch (err) {
+    return jsonOut({ ok: false, error: String(err && err.message ? err.message : err) });
+  } finally {
+    lock.releaseLock();
+  }
+}
