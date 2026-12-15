@@ -1,8 +1,10 @@
-const CACHE_NAME = "shohag-due-v1";
+const CACHE_NAME = "shohag-due-v2";
 
 const LOCAL_ASSETS = [
   "./",
   "./index.html",
+  "./styles.css",
+  "./app.js",
   "./manifest.webmanifest",
   "./favicon.ico",
   "./icon.svg",
@@ -102,9 +104,11 @@ self.addEventListener("fetch", (event) => {
 
   if (!CACHEABLE_HOSTS.has(url.host)) return;
 
+  const isSameOrigin = url.origin === self.location.origin;
+
   event.respondWith(
     caches.open(CACHE_NAME).then(async (cache) => {
-      const cached = await cache.match(request);
+      const cached = await cache.match(request, isSameOrigin ? { ignoreSearch: true } : undefined);
       const networkPromise = fetch(request)
         .then((response) => {
           if (response && (response.ok || response.type === "opaque")) {

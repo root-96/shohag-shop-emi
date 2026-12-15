@@ -27,10 +27,11 @@ Connect the app to your own Google Sheet in about 2 minutes so you can view, bac
 5. Click **Deploy**, authorize if prompted, and copy the **Web app URL** (it looks like `https://script.google.com/macros/s/.../exec`).
 
 ## Step 4: Connect in the App
-1. Open the **Customer Due Tracker** app on your phone or browser.
-2. Tap the **Settings** (gear) icon in the top-right header.
-3. Paste your **Web app URL** and enter your **Shop PIN** (if you set one).
-4. Tap **Test & Sync** to pull from Google Sheets, or tap **Push local data to Sheet** if you already added customers on your phone first.
+1. Open the **Customer Due Tracker** app on desktop or mobile.
+2. Tap the **Mode** button in the top-right header (`Test Data` / `Live Sync`).
+3. Switch to **Live Sync**, paste your **Apps Script Web App URL** and **Shop PIN** (if set), then tap **Connect & Sync** (or **Push Live Data** if you already entered real customers in Live Sync mode).
+
+> **Tip:** **Test Data** mode is completely separate from **Live Sync** mode, so experimenting with sample customers never modifies your Google Sheet.
 
 ---
 
