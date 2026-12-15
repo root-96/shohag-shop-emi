@@ -95,7 +95,7 @@ function ensureSheetWithHeaders_(ss, name, headers) {
     sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
     var headerRange = sheet.getRange(1, 1, 1, headers.length);
     headerRange
-      .setBackground("#1E3A8A")
+      .setBackground("#0284C7")
       .setFontColor("#FFFFFF")
       .setFontWeight("bold");
     sheet.setFrozenRows(1);
@@ -133,7 +133,7 @@ function setupSheets() {
     summary = ss.insertSheet(SUMMARY_SHEET, 0);
     summary.getRange("A1:B1").setValues([["Shohag Shop — Due Summary", "Value"]]);
     summary.getRange("A1:B1")
-      .setBackground("#1E3A8A")
+      .setBackground("#0284C7")
       .setFontColor("#FFFFFF")
       .setFontWeight("bold");
     summary.getRange("A2:B6").setValues([

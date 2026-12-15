@@ -511,7 +511,7 @@ function createDemoDataset(refToday) {
 // === END PURE DOMAIN FUNCTIONS ===
 
 (function () {
-  var APP_VERSION = "v2.0.1";
+  var APP_VERSION = "v2.0.2";
   var APP_RELEASE_DATE = "15/12/2026";
 
   var STORAGE_KEYS = {

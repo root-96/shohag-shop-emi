@@ -1,4 +1,4 @@
-const CACHE_NAME = "shohag-due-v3";
+const CACHE_NAME = "shohag-due-v4";
 
 const LOCAL_ASSETS = [
   "./",
