@@ -2,25 +2,25 @@
   color-scheme: light dark;
   accent-color: var(--accent-brand);
 
-  --bg-canvas: light-dark(#F3F5F4, #0B1412);
-  --surface: light-dark(#FFFFFF, #13201D);
-  --surface-subtle: light-dark(#FAFBFB, #182925);
-  --ink: light-dark(#102A24, #E8F1EE);
-  --ink-muted: light-dark(#526761, #97B0A8);
-  --accent-brand: light-dark(#0F766E, #14B8A6);
-  --accent-btn-bg: light-dark(#0B6E4F, #15805D);
-  --accent-btn-hover: light-dark(#095A40, #1A966E);
-  --accent-soft: light-dark(#E3F2EC, #132B24);
-  --accent-text: light-dark(#0B4F4A, #5EEAD4);
-  --line: light-dark(#DCE3E0, #233833);
-  --row-line: light-dark(#EEF2F0, #1B2E29);
-  --input-border: light-dark(#CED4DA, #2D4640);
+  --bg-canvas: light-dark(#F2F4F8, #0B101D);
+  --surface: light-dark(#FFFFFF, #131B2E);
+  --surface-subtle: light-dark(#F7F9FC, #19233B);
+  --ink: light-dark(#0F1B33, #EAF0FA);
+  --ink-muted: light-dark(#52607A, #96A6C4);
+  --accent-brand: light-dark(#1D4ED8, #60A5FA);
+  --accent-btn-bg: light-dark(#1D4ED8, #2563EB);
+  --accent-btn-hover: light-dark(#1E40AF, #3B82F6);
+  --accent-soft: light-dark(#E6EEFF, #172546);
+  --accent-text: light-dark(#1E3A8A, #93C5FD);
+  --line: light-dark(#D7DFEC, #253352);
+  --row-line: light-dark(#EBF0F7, #1D2944);
+  --input-border: light-dark(#C7D2E3, #314266);
   --warn-ink: light-dark(#B45309, #FBBF24);
   --warn-soft: light-dark(#FEF3C7, #2D2312);
   --danger-ink: light-dark(#B91C1C, #F87171);
   --danger-soft: light-dark(#FEF2F2, #2E1918);
   --profit-ink: light-dark(#15803D, #4ADE80);
-  --shadow-color: light-dark(rgba(16, 42, 36, 0.06), rgba(0, 0, 0, 0.35));
+  --shadow-color: light-dark(rgba(15, 27, 51, 0.06), rgba(0, 0, 0, 0.35));
 }
 
 :root:has(> head > meta[name="color-scheme"][content="dark"]) {
@@ -42,7 +42,7 @@
   --bs-table-bg: transparent;
   --bs-table-color: var(--ink);
   --bs-table-border-color: var(--row-line);
-  --bs-table-hover-bg: rgba(94, 234, 212, 0.06);
+  --bs-table-hover-bg: rgba(96, 165, 250, 0.08);
   --bs-form-control-bg: var(--surface);
 }
 
@@ -62,7 +62,7 @@
   -webkit-appearance: none;
   appearance: none;
   background-repeat: no-repeat;
-  --bs-form-select-bg-img: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='none' stroke='%2397B0A8' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='m2 5 6 6 6-6'/%3e%3c/svg%3e");
+  --bs-form-select-bg-img: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='none' stroke='%2396A6C4' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='m2 5 6 6 6-6'/%3e%3c/svg%3e");
 }
 
 [data-bs-theme="dark"] .form-control:focus,
@@ -118,7 +118,7 @@ body {
   width: 36px;
   height: 36px;
   border-radius: 9px;
-  background: #0F766E;
+  background: #1E3A8A;
   color: #FFFFFF;
   display: inline-flex;
   align-items: center;
@@ -160,7 +160,7 @@ body {
   position: sticky;
   top: 0;
   z-index: 1020;
-  background: linear-gradient(135deg, #0D3B36 0%, #0F524B 100%);
+  background: linear-gradient(135deg, #172554 0%, #1E3A8A 100%);
   color: #FFFFFF;
   border-bottom: 1px solid rgba(255, 255, 255, 0.14);
 }
@@ -240,7 +240,7 @@ body {
 }
 
 .nav-pills [role="tab"][aria-selected="true"] {
-  background-color: #0F766E;
+  background-color: #1D4ED8;
   color: #FFFFFF;
 }
 
@@ -583,7 +583,7 @@ dialog.native-dialog {
   border-radius: 12px;
   background: var(--surface);
   color: var(--ink);
-  box-shadow: 0 20px 45px rgba(16, 42, 36, 0.24);
+  box-shadow: 0 20px 45px rgba(15, 27, 51, 0.24);
   overflow: hidden;
 }
 
@@ -599,7 +599,7 @@ dialog:modal {
 dialog::backdrop {
   overflow: hidden;
   overscroll-behavior: contain;
-  background: rgba(6, 15, 13, 0.58);
+  background: rgba(7, 11, 22, 0.62);
 }
 
 .dialog-body {
@@ -650,15 +650,15 @@ dialog::backdrop {
 /* Printable Receipt */
 .printable-receipt {
   background-color: #FFFFFF;
-  color: #0F241D;
-  border: 1px dashed #98ADA6;
+  color: #0F1B33;
+  border: 1px dashed #96A6C4;
   border-radius: 10px;
   padding: 16px;
   font-size: 0.875rem;
 }
 
 .receipt-divider {
-  border-top: 1px dashed #B8C7C1;
+  border-top: 1px dashed #C7D2E3;
   margin: 10px 0;
 }
 

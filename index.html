@@ -24,7 +24,7 @@
       } catch (e) {}
     })();
   </script>
-  <meta name="theme-color" content="#0D3B36">
+  <meta name="theme-color" content="#172554">
   <link rel="icon" href="favicon.ico" type="image/x-icon">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="manifest" href="manifest.webmanifest">
@@ -46,7 +46,7 @@
     crossorigin="anonymous"
     referrerpolicy="no-referrer"
   >
-  <link href="./styles.css?v=2.0.0" rel="stylesheet">
+  <link href="./styles.css?v=2.0.1" rel="stylesheet">
   <script
     src="https://unpkg.com/vue@3.5.47/dist/vue.global.prod.js"
     integrity="sha384-W2ojk88ZUPvbiuvpgICaVwPJaPCQ75znd7mMIK7bXKpHI77z7qd+ExTAvIcuXJug"
@@ -55,7 +55,7 @@
     fetchpriority="high"
     defer
   ></script>
-  <script src="./app.js?v=2.0.0" defer></script>
+  <script src="./app.js?v=2.0.1" defer></script>
 </head>
 <body>
   <div id="app" v-cloak>
@@ -819,7 +819,7 @@
             </button>
           </div>
           <div v-if="canInstall" class="mt-2">
-            <button type="button" class="btn btn-sm btn-outline-success w-100 fw-semibold" @click="triggerInstall">
+            <button type="button" class="btn btn-sm btn-outline-primary w-100 fw-semibold" @click="triggerInstall">
               <i class="bi bi-phone me-1"></i>Install Android / Desktop App
             </button>
           </div>
@@ -1285,10 +1285,10 @@
         <div class="printable-receipt">
           <div class="text-center">
             <div class="fw-bold fs-6">{{ settings.shopName || 'Shohag Shop' }}</div>
-            <div class="small" style="color: #52635D;">
+            <div class="small" style="color: #52607A;">
               {{ receiptState.mode === 'payment' ? 'Installment Payment Receipt' : 'Customer Due Statement' }}
             </div>
-            <div class="small tabular" style="color: #52635D;">Date: {{ formatShortDate(today) }}</div>
+            <div class="small tabular" style="color: #52607A;">Date: {{ formatShortDate(today) }}</div>
           </div>
 
           <div class="receipt-divider"></div>
@@ -1340,7 +1340,7 @@
             <span>Remaining due</span>
             <span class="tabular">৳ {{ formatTaka(receiptLedger.remainingDue) }}</span>
           </div>
-          <div v-if="receiptLedger.nextDue" class="receipt-line small mt-1" style="color: #52635D;">
+          <div v-if="receiptLedger.nextDue" class="receipt-line small mt-1" style="color: #52607A;">
             <span>Next due</span>
             <span class="tabular">৳ {{ formatTaka(receiptLedger.nextDue.due) }} on {{ formatShortDate(receiptLedger.nextDue.dueDate) }}</span>
           </div>
@@ -1355,7 +1355,7 @@
           </template>
 
           <div class="receipt-divider"></div>
-          <div class="text-center small" style="color: #52635D;">Thank you!</div>
+          <div class="text-center small" style="color: #52607A;">Thank you!</div>
         </div>
       </div>
 
