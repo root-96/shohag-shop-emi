@@ -1,4 +1,4 @@
-const CACHE_NAME = "shohag-due-v4";
+const CACHE_NAME = "shohag-due-v5";
 
 const LOCAL_ASSETS = [
   "./",
@@ -108,7 +108,21 @@ self.addEventListener("fetch", (event) => {
 
   event.respondWith(
     caches.open(CACHE_NAME).then(async (cache) => {
-      const cached = await cache.match(request, isSameOrigin ? { ignoreSearch: true } : undefined);
+      if (isSameOrigin) {
+        try {
+          const networkResponse = await fetch(request);
+          if (networkResponse && (networkResponse.ok || networkResponse.type === "opaque")) {
+            cache.put(request, networkResponse.clone());
+            return networkResponse;
+          }
+        } catch (err) {
+          // Fall back to cache when offline
+        }
+        const cachedSame = await cache.match(request, { ignoreSearch: true });
+        return cachedSame || Response.error();
+      }
+
+      const cached = await cache.match(request);
       const networkPromise = fetch(request)
         .then((response) => {
           if (response && (response.ok || response.type === "opaque")) {

@@ -4,6 +4,17 @@ function formatTaka(amount) {
   return n.toLocaleString("en-IN");
 }
 
+function formatCompactTaka(amount) {
+  var n = Math.round(Number(amount) || 0);
+  if (n >= 100000) {
+    return (n / 100000).toFixed(n >= 1000000 ? 0 : 1).replace(/\.0$/, "") + "L";
+  }
+  if (n >= 1000) {
+    return (n / 1000).toFixed(n >= 10000 ? 0 : 1).replace(/\.0$/, "") + "k";
+  }
+  return String(n);
+}
+
 function parseIsoDate(iso) {
   var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || "").trim());
   if (!m) return null;
@@ -88,10 +99,95 @@ function todayIso() {
   return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate());
 }
 
+function encodeEmiCode(payload) {
+  var json = JSON.stringify(payload);
+  var b64 = "";
+  if (typeof TextEncoder !== "undefined") {
+    var bytes = new TextEncoder().encode(json);
+    var bin = "";
+    for (var i = 0; i < bytes.length; i++) {
+      bin += String.fromCharCode(bytes[i]);
+    }
+    b64 = btoa(bin);
+  } else {
+    b64 = btoa(unescape(encodeURIComponent(json)));
+  }
+  return "EMI1:" + b64;
+}
+
+function decodeEmiCode(raw) {
+  var text = String(raw || "").trim();
+  if (!text) return null;
+  try {
+    var obj = null;
+    if (text.startsWith("{")) {
+      obj = JSON.parse(text);
+    } else {
+      var b64 = text.replace(/^EMI1:/i, "").trim();
+      if (!b64) return null;
+      var bin = atob(b64);
+      var json = "";
+      if (typeof TextDecoder !== "undefined") {
+        var bytes = new Uint8Array(bin.length);
+        for (var i = 0; i < bin.length; i++) {
+          bytes[i] = bin.charCodeAt(i);
+        }
+        json = new TextDecoder().decode(bytes);
+      } else {
+        json = decodeURIComponent(escape(bin));
+      }
+      obj = JSON.parse(json);
+    }
+    if (!obj || typeof obj !== "object") return null;
+
+    var sch = Array.isArray(obj.sch)
+      ? obj.sch.map(function (v) { return Math.max(0, Math.round(Number(v) || 0)); })
+      : null;
+    var months = Math.max(1, Math.min(24, Math.round(Number(obj.m || (sch ? sch.length : 0)) || 0)));
+    var dueFromSch = sch ? sch.reduce(function (s, v) { return s + v; }, 0) : 0;
+    var totalDue = Math.max(0, Math.round(Number(obj.due !== undefined ? obj.due : dueFromSch) || 0));
+    if (totalDue <= 0 || months <= 0) return null;
+
+    return {
+      v: Number(obj.v) || 1,
+      marketPrice: obj.mp !== undefined && obj.mp !== "" ? Math.max(0, Math.round(Number(obj.mp) || 0)) : "",
+      downPayment: obj.dp !== undefined && obj.dp !== "" ? Math.max(0, Math.round(Number(obj.dp) || 0)) : "",
+      remaining: Math.max(0, Math.round(Number(obj.rem) || 0)),
+      interestRate: obj.rate !== undefined && obj.rate !== "" && Number.isFinite(Number(obj.rate)) ? Number(obj.rate) : "",
+      charge: Math.max(0, Math.round(Number(obj.chg) || 0)),
+      totalPrice: Math.max(0, Math.round(Number(obj.tp) || 0)),
+      totalDue: totalDue,
+      months: months,
+      lmonthPct: obj.lp !== undefined && Number.isFinite(Number(obj.lp)) ? Math.min(100, Math.max(0, Number(obj.lp))) : 75,
+      typicalEmi: Math.max(0, Math.round(Number(obj.typ) || 0)),
+      lastEmi: Math.max(0, Math.round(Number(obj.lst) || 0)),
+      scheduleAmounts: (sch && sch.length === months) ? sch : null
+    };
+  } catch (e) {
+    return null;
+  }
+}
+
 function buildInstallmentSchedule(opts) {
+  var firstDueDate = opts.firstDueDate || todayIso();
+
+  if (Array.isArray(opts.customSchedule) && opts.customSchedule.length > 0) {
+    var len = opts.customSchedule.length;
+    return opts.customSchedule.map(function (row, idx) {
+      var hasObj = row && typeof row === "object";
+      var rawAmt = hasObj ? row.expected : row;
+      var rowDate = hasObj && row.dueDate ? row.dueDate : addMonthsIso(firstDueDate, idx);
+      return {
+        index: idx + 1,
+        dueDate: rowDate,
+        expected: Math.max(0, Math.round(Number(rawAmt) || 0)),
+        isLast: idx === len - 1
+      };
+    });
+  }
+
   var totalDue = Math.max(0, Math.round(Number(opts.totalDue) || 0));
   var months = Math.max(1, Math.round(Number(opts.months) || 1));
-  var firstDueDate = opts.firstDueDate || todayIso();
   var explicitTypical = Math.round(Number(opts.typicalEmi) || 0);
   var explicitLast = Math.round(Number(opts.lastEmi) || 0);
   var typical;
@@ -134,7 +230,16 @@ function buildInstallmentSchedule(opts) {
 
 function computeCustomerLedger(customer, allPayments, today) {
   var refToday = today || todayIso();
-  var totalDue = Math.max(0, Math.round(Number(customer.totalDue) || 0));
+  var hasCustomSchedule = Array.isArray(customer.customSchedule) && customer.customSchedule.length > 0;
+  var customSum = hasCustomSchedule
+    ? customer.customSchedule.reduce(function (s, r) {
+        var val = r && typeof r === "object" ? r.expected : r;
+        return s + Math.max(0, Math.round(Number(val) || 0));
+      }, 0)
+    : 0;
+  var totalDue = hasCustomSchedule && (!customer.totalDue || Number(customer.totalDue) !== customSum)
+    ? customSum
+    : Math.max(0, Math.round(Number(customer.totalDue) || 0));
   var payments = (allPayments || [])
     .filter(function (p) { return p && p.customerId === customer.id; })
     .slice()
@@ -157,7 +262,8 @@ function computeCustomerLedger(customer, allPayments, today) {
     firstDueDate: customer.firstDueDate || customer.saleDate || refToday,
     typicalEmi: customer.typicalEmi,
     lastEmi: customer.lastEmi,
-    lmonthPct: customer.lmonthPct
+    lmonthPct: customer.lmonthPct,
+    customSchedule: customer.customSchedule
   });
 
   var pool = totalPaid;
@@ -311,6 +417,618 @@ function computeDashboardMetrics(ledgers, allPayments, today) {
   };
 }
 
+function resolveStatsDateRange(preset, customFrom, customTo, today) {
+  var refToday = today || todayIso();
+  var b = parseIsoDate(refToday) || { year: 2026, month: 12, day: 1 };
+  var key = preset || "all";
+  var from = "";
+  var to = "";
+  var prevFrom = "";
+  var prevTo = "";
+  var label = "All time";
+  var days = null;
+
+  if (key === "today") {
+    from = refToday;
+    to = refToday;
+    days = 1;
+    prevFrom = addDaysIso(refToday, -1);
+    prevTo = prevFrom;
+    label = "Today";
+  } else if (key === "7d") {
+    from = addDaysIso(refToday, -6);
+    to = refToday;
+    days = 7;
+    prevFrom = addDaysIso(refToday, -13);
+    prevTo = addDaysIso(refToday, -7);
+    label = "Last 7 days";
+  } else if (key === "30d") {
+    from = addDaysIso(refToday, -29);
+    to = refToday;
+    days = 30;
+    prevFrom = addDaysIso(refToday, -59);
+    prevTo = addDaysIso(refToday, -30);
+    label = "Last 30 days";
+  } else if (key === "this_month") {
+    from = b.year + "-" + pad2(b.month) + "-01";
+    to = refToday;
+    days = Math.max(1, daysBetweenIso(from, to) + 1);
+    prevTo = addDaysIso(from, -1);
+    prevFrom = addDaysIso(from, -days);
+    label = "This month";
+  } else if (key === "last_month") {
+    var py = b.month === 1 ? b.year - 1 : b.year;
+    var pm = b.month === 1 ? 12 : b.month - 1;
+    from = py + "-" + pad2(pm) + "-01";
+    to = py + "-" + pad2(pm) + "-" + pad2(daysInMonth(py, pm));
+    days = Math.max(1, daysBetweenIso(from, to) + 1);
+    prevTo = addDaysIso(from, -1);
+    prevFrom = addDaysIso(from, -days);
+    label = "Last month";
+  } else if (key === "this_year") {
+    from = b.year + "-01-01";
+    to = refToday;
+    days = Math.max(1, daysBetweenIso(from, to) + 1);
+    var prevYear = b.year - 1;
+    var clampedDay = Math.min(b.day, daysInMonth(prevYear, b.month));
+    prevFrom = prevYear + "-01-01";
+    prevTo = prevYear + "-" + pad2(b.month) + "-" + pad2(clampedDay);
+    label = "This year";
+  } else if (key === "custom") {
+    var fTrim = String(customFrom || "").trim();
+    var tTrim = String(customTo || "").trim();
+    from = parseIsoDate(fTrim) ? fTrim : "";
+    to = parseIsoDate(tTrim) ? tTrim : "";
+    if (from && to && from > to) {
+      var tmp = from;
+      from = to;
+      to = tmp;
+    }
+    if (from && to) {
+      days = Math.max(1, daysBetweenIso(from, to) + 1);
+      prevTo = addDaysIso(from, -1);
+      prevFrom = addDaysIso(from, -days);
+      label = formatShortDate(from) + " – " + formatShortDate(to);
+    } else if (from) {
+      label = "From " + formatShortDate(from);
+    } else if (to) {
+      label = "Up to " + formatShortDate(to);
+    } else {
+      label = "All time";
+    }
+  } else {
+    key = "all";
+  }
+
+  return {
+    preset: key,
+    from: from,
+    to: to,
+    label: label,
+    days: days,
+    prevFrom: prevFrom,
+    prevTo: prevTo,
+    isBounded: Boolean(from || to)
+  };
+}
+
+function computeBusinessStats(ledgers, allPayments, today, rangeOpts) {
+  var refToday = today || todayIso();
+  var opts = rangeOpts || {};
+  var dateRange = resolveStatsDateRange(opts.preset, opts.from, opts.to, refToday);
+  var baseDate = parseIsoDate(refToday) || { year: 2026, month: 12, day: 1 };
+  var chartAnchorIso = dateRange.to || refToday;
+  var chartDate = parseIsoDate(chartAnchorIso) || baseDate;
+  var monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+  function shiftYm(year, month, delta) {
+    var total = (year * 12 + (month - 1)) + delta;
+    var y = Math.floor(total / 12);
+    var m = ((total % 12) + 12) % 12 + 1;
+    return {
+      ym: y + "-" + pad2(m),
+      shortLabel: monthNames[m - 1],
+      fullLabel: monthNames[m - 1] + " " + y
+    };
+  }
+
+  function inDateRange(iso, from, to) {
+    if (!from && !to) return true;
+    if (!iso) return false;
+    if (from && iso < from) return false;
+    if (to && iso > to) return false;
+    return true;
+  }
+
+  var safeLedgers = Array.isArray(ledgers) ? ledgers : [];
+  var safePayments = Array.isArray(allPayments) ? allPayments : [];
+
+  var totalCustomers = safeLedgers.length;
+  var activeCount = 0;
+  var paidCount = 0;
+  var upcomingCount = 0;
+  var dueSoonCount = 0;
+  var overdueCount = 0;
+
+  var totalFinanced = 0;
+  var totalCollected = 0;
+  var totalRemainingDue = 0;
+  var totalDueTillToday = 0;
+  var totalOverdue = 0;
+  var totalDueToday = 0;
+  var totalMarketPrice = 0;
+  var dealsWithMarketPrice = 0;
+  var totalDownPayment = 0;
+  var totalEmiCharge = 0;
+  var rateSum = 0;
+  var rateCount = 0;
+
+  var tenureMap = Object.create(null);
+  var productMap = Object.create(null);
+  var agingBuckets = [
+    { key: "d1_15", label: "1–15 days", amount: 0, count: 0, pct: 0 },
+    { key: "d16_30", label: "16–30 days", amount: 0, count: 0, pct: 0 },
+    { key: "d31_60", label: "31–60 days", amount: 0, count: 0, pct: 0 },
+    { key: "d60p", label: "60+ days", amount: 0, count: 0, pct: 0 }
+  ];
+  var agingTotal = 0;
+
+  var monthlyForecast = [];
+  var forecastMap = Object.create(null);
+  for (var fd = 0; fd <= 5; fd++) {
+    var fInfo = shiftYm(chartDate.year, chartDate.month, fd);
+    var fObj = {
+      ym: fInfo.ym,
+      shortLabel: fInfo.shortLabel,
+      fullLabel: fInfo.fullLabel,
+      expected: 0,
+      installments: 0,
+      barHeight: 0,
+      barY: 132
+    };
+    monthlyForecast.push(fObj);
+    forecastMap[fInfo.ym] = fObj;
+  }
+  var currentYm = shiftYm(baseDate.year, baseDate.month, 0).ym;
+  var overdueBacklog = { amount: 0, installments: 0 };
+
+  var newSalesCount = 0;
+  var newSalesFinanced = 0;
+  var newSalesDown = 0;
+  var scheduledCount = 0;
+  var scheduledExpected = 0;
+  var scheduledPaid = 0;
+  var scheduledUnpaid = 0;
+  var earliestActivityIso = "";
+
+  var next7End = addDaysIso(refToday, 7);
+  var next30End = addDaysIso(refToday, 30);
+  var winOverdue = { amount: 0, count: 0, oldestDate: "", oldestDays: 0 };
+  var winDueToday = { amount: 0, count: 0 };
+  var winNext7 = { amount: 0, count: 0 };
+  var winNext30 = { amount: 0, count: 0 };
+  var nextUpcoming = null;
+  var customerNameById = Object.create(null);
+
+  for (var i = 0; i < safeLedgers.length; i++) {
+    var l = safeLedgers[i];
+    var c = l.customer || {};
+    if (c.id) customerNameById[c.id] = c.name || "Customer";
+    var cFinanced = Math.max(0, Math.round(Number(c.totalDue) || 0));
+    var mp = Math.max(0, Math.round(Number(c.marketPrice) || 0));
+    var dp = Math.max(0, Math.round(Number(c.downPayment) || 0));
+    var cSaleDate = String(c.saleDate || "");
+
+    if (parseIsoDate(cSaleDate) && (!earliestActivityIso || cSaleDate < earliestActivityIso)) {
+      earliestActivityIso = cSaleDate;
+    }
+    if (inDateRange(cSaleDate, dateRange.from, dateRange.to)) {
+      newSalesCount++;
+      newSalesFinanced += cFinanced;
+      newSalesDown += dp;
+    }
+
+    totalFinanced += cFinanced;
+    totalCollected += l.totalPaid;
+    totalRemainingDue += l.remainingDue;
+    totalDueTillToday += l.dueTillToday;
+    totalOverdue += l.overdueAmount;
+    totalDueToday += l.dueTodayAmount;
+    totalDownPayment += dp;
+
+    if (mp > 0) {
+      dealsWithMarketPrice++;
+      totalMarketPrice += mp;
+      var principal = Math.max(0, mp - dp);
+      totalEmiCharge += Math.max(0, cFinanced - principal);
+    }
+
+    if (c.interestRate !== "" && c.interestRate !== undefined && c.interestRate !== null) {
+      var rNum = Number(c.interestRate);
+      if (Number.isFinite(rNum)) {
+        rateSum += rNum;
+        rateCount++;
+      }
+    }
+
+    if (l.statusCategory === "paid") {
+      paidCount++;
+    } else {
+      activeCount++;
+      if (l.statusCategory === "overdue") overdueCount++;
+      else if (l.statusCategory === "due_soon") dueSoonCount++;
+      else upcomingCount++;
+    }
+
+    var mKey = Math.max(1, Math.round(Number(c.months) || 1));
+    if (!tenureMap[mKey]) {
+      tenureMap[mKey] = { months: mKey, label: mKey + "m", count: 0, financed: 0, pct: 0 };
+    }
+    tenureMap[mKey].count++;
+    tenureMap[mKey].financed += cFinanced;
+
+    var prodName = String(c.product || "Unspecified").trim() || "Unspecified";
+    if (!productMap[prodName]) {
+      productMap[prodName] = { product: prodName, count: 0, financed: 0, remainingDue: 0, pct: 0 };
+    }
+    productMap[prodName].count++;
+    productMap[prodName].financed += cFinanced;
+    productMap[prodName].remainingDue += l.remainingDue;
+
+    var sched = Array.isArray(l.schedule) ? l.schedule : [];
+    for (var sIdx = 0; sIdx < sched.length; sIdx++) {
+      var row = sched[sIdx];
+      var rowDate = String(row.dueDate || "");
+      if (inDateRange(rowDate, dateRange.from, dateRange.to)) {
+        scheduledCount++;
+        scheduledExpected += row.expected;
+        scheduledPaid += row.paid;
+        scheduledUnpaid += row.due;
+      }
+
+      if (row.due > 0) {
+        var rowYm = rowDate.slice(0, 7);
+        if (rowYm && rowYm < currentYm) {
+          overdueBacklog.amount += row.due;
+          overdueBacklog.installments++;
+        } else if (forecastMap[rowYm]) {
+          forecastMap[rowYm].expected += row.due;
+          forecastMap[rowYm].installments++;
+        }
+
+        if (row.isDueToday) {
+          winDueToday.amount += row.due;
+          winDueToday.count++;
+        } else if (rowDate > refToday && rowDate <= next7End) {
+          winNext7.amount += row.due;
+          winNext7.count++;
+        }
+        if (rowDate > refToday && rowDate <= next30End) {
+          winNext30.amount += row.due;
+          winNext30.count++;
+        }
+        if (rowDate >= refToday) {
+          if (!nextUpcoming || rowDate < nextUpcoming.dueDate) {
+            nextUpcoming = {
+              dueDate: rowDate,
+              amount: row.due,
+              customerName: c.name || "Customer",
+              customerId: c.id || "",
+              daysUntil: Math.max(0, daysBetweenIso(refToday, rowDate))
+            };
+          }
+        }
+      }
+      if (row.isOverdue && row.due > 0) {
+        var age = Math.abs(row.daysDiff);
+        var bIdx = age <= 15 ? 0 : (age <= 30 ? 1 : (age <= 60 ? 2 : 3));
+        agingBuckets[bIdx].amount += row.due;
+        agingBuckets[bIdx].count++;
+        agingTotal += row.due;
+
+        winOverdue.amount += row.due;
+        winOverdue.count++;
+        if (!winOverdue.oldestDate || rowDate < winOverdue.oldestDate) {
+          winOverdue.oldestDate = rowDate;
+          winOverdue.oldestDays = age;
+        }
+      }
+    }
+  }
+
+  var totalFutureDue = Math.max(0, totalRemainingDue - totalDueTillToday);
+  var totalBookValue = totalDownPayment + totalFinanced;
+  var avgInterestRate = rateCount > 0 ? Number((rateSum / rateCount).toFixed(1)) : null;
+  var avgDealSize = totalCustomers > 0 ? Math.round(totalFinanced / totalCustomers) : 0;
+  var collectionPct = totalFinanced > 0 ? Math.min(100, Math.round((totalCollected / totalFinanced) * 100)) : 0;
+  var parPct = totalRemainingDue > 0 ? Math.min(100, Math.round((totalOverdue / totalRemainingDue) * 100)) : 0;
+
+  var bookDenom = totalBookValue > 0 ? totalBookValue : 1;
+  var portfolioSegments = [];
+  if (totalDownPayment > 0) {
+    portfolioSegments.push({
+      key: "down",
+      label: "Down payments",
+      amount: totalDownPayment,
+      pct: Math.round((totalDownPayment / bookDenom) * 100),
+      widthPct: Number(((totalDownPayment / bookDenom) * 100).toFixed(2)),
+      color: "#0284C7"
+    });
+  }
+  portfolioSegments.push(
+    {
+      key: "collected",
+      label: "EMI collected",
+      amount: totalCollected,
+      pct: totalBookValue > 0 ? Math.round((totalCollected / bookDenom) * 100) : 0,
+      widthPct: totalBookValue > 0 ? Number(((totalCollected / bookDenom) * 100).toFixed(2)) : 0,
+      color: "#16A34A"
+    },
+    {
+      key: "dueNow",
+      label: "Due till today",
+      amount: totalDueTillToday,
+      pct: totalBookValue > 0 ? Math.round((totalDueTillToday / bookDenom) * 100) : 0,
+      widthPct: totalBookValue > 0 ? Number(((totalDueTillToday / bookDenom) * 100).toFixed(2)) : 0,
+      color: "#DC2626"
+    },
+    {
+      key: "future",
+      label: "Upcoming EMIs",
+      amount: totalFutureDue,
+      pct: totalBookValue > 0 ? Math.round((totalFutureDue / bookDenom) * 100) : 0,
+      widthPct: totalBookValue > 0 ? Number(((totalFutureDue / bookDenom) * 100).toFixed(2)) : 0,
+      color: "#94A3B8"
+    }
+  );
+
+  var statusSegments = [
+    { key: "paid", label: "Paid off", count: paidCount, pct: totalCustomers > 0 ? Math.round((paidCount / totalCustomers) * 100) : 0, color: "#16A34A", filterKey: "paid" },
+    { key: "upcoming", label: "On track", count: upcomingCount, pct: totalCustomers > 0 ? Math.round((upcomingCount / totalCustomers) * 100) : 0, color: "#0284C7", filterKey: "all" },
+    { key: "due_soon", label: "Due soon", count: dueSoonCount, pct: totalCustomers > 0 ? Math.round((dueSoonCount / totalCustomers) * 100) : 0, color: "#D97706", filterKey: "due_soon" },
+    { key: "overdue", label: "Overdue", count: overdueCount, pct: totalCustomers > 0 ? Math.round((overdueCount / totalCustomers) * 100) : 0, color: "#DC2626", filterKey: "overdue" }
+  ];
+
+  var donutGradient = "var(--line)";
+  if (totalCustomers > 0) {
+    var stops = [];
+    var acc = 0;
+    for (var s = 0; s < statusSegments.length; s++) {
+      var seg = statusSegments[s];
+      if (seg.count <= 0) continue;
+      var nextAcc = acc + (seg.count / totalCustomers) * 100;
+      stops.push(seg.color + " " + acc.toFixed(2) + "% " + nextAcc.toFixed(2) + "%");
+      acc = nextAcc;
+    }
+    if (stops.length > 0) {
+      donutGradient = "conic-gradient(" + stops.join(", ") + ")";
+    }
+  }
+
+  var monthlyCollections = [];
+  var colMap = Object.create(null);
+  var fromYm = dateRange.from ? dateRange.from.slice(0, 7) : "";
+  var toYm = dateRange.to ? dateRange.to.slice(0, 7) : "";
+  for (var cd = -5; cd <= 0; cd++) {
+    var cInfo = shiftYm(chartDate.year, chartDate.month, cd);
+    var cObj = {
+      ym: cInfo.ym,
+      shortLabel: cInfo.shortLabel,
+      fullLabel: cInfo.fullLabel,
+      amount: 0,
+      count: 0,
+      cash: 0,
+      digital: 0,
+      barHeight: 0,
+      barY: 132,
+      inRange: (!fromYm || cInfo.ym >= fromYm) && (!toYm || cInfo.ym <= toYm)
+    };
+    monthlyCollections.push(cObj);
+    colMap[cInfo.ym] = cObj;
+  }
+
+  var methodMap = Object.create(null);
+  var methodColors = { Cash: "#16A34A", bKash: "#E11D48", Nagad: "#EA580C", Bank: "#0284C7" };
+  var totalPaymentVolume = 0;
+
+  var periodCollectedAmount = 0;
+  var periodCollectedCount = 0;
+  var periodCollectedCash = 0;
+  var periodCollectedDigital = 0;
+  var prevCollectedAmount = 0;
+  var hasPrevPeriod = Boolean(dateRange.prevFrom && dateRange.prevTo);
+  var lastPayment = null;
+
+  for (var pIdx = 0; pIdx < safePayments.length; pIdx++) {
+    var p = safePayments[pIdx];
+    var pAmt = Math.max(0, Math.round(Number(p.amount) || 0));
+    var pMethod = String(p.method || "Cash").trim() || "Cash";
+    var pDate = String(p.paymentDate || "");
+    var pYm = pDate.slice(0, 7);
+
+    if (parseIsoDate(pDate) && (!earliestActivityIso || pDate < earliestActivityIso)) {
+      earliestActivityIso = pDate;
+    }
+
+    if (
+      !lastPayment ||
+      pDate > lastPayment.paymentDate ||
+      (pDate === lastPayment.paymentDate && String(p.createdAt || "") > lastPayment._createdAt)
+    ) {
+      lastPayment = {
+        paymentDate: pDate,
+        amount: pAmt,
+        method: pMethod,
+        customerName: customerNameById[p.customerId] || "Customer",
+        daysAgo: parseIsoDate(pDate) ? Math.max(0, daysBetweenIso(pDate, refToday)) : 0,
+        _createdAt: String(p.createdAt || "")
+      };
+    }
+
+    if (inDateRange(pDate, dateRange.from, dateRange.to)) {
+      periodCollectedAmount += pAmt;
+      periodCollectedCount++;
+      if (pMethod === "Cash") periodCollectedCash += pAmt;
+      else periodCollectedDigital += pAmt;
+    }
+    if (hasPrevPeriod && inDateRange(pDate, dateRange.prevFrom, dateRange.prevTo)) {
+      prevCollectedAmount += pAmt;
+    }
+
+    totalPaymentVolume += pAmt;
+    if (!methodMap[pMethod]) {
+      methodMap[pMethod] = { method: pMethod, amount: 0, count: 0, pct: 0, color: methodColors[pMethod] || "#64748B" };
+    }
+    methodMap[pMethod].amount += pAmt;
+    methodMap[pMethod].count++;
+
+    if (colMap[pYm]) {
+      colMap[pYm].amount += pAmt;
+      colMap[pYm].count++;
+      if (pMethod === "Cash") colMap[pYm].cash += pAmt;
+      else colMap[pYm].digital += pAmt;
+    }
+  }
+  if (lastPayment) delete lastPayment._createdAt;
+
+  var spanDays = dateRange.days || (earliestActivityIso ? Math.max(1, daysBetweenIso(earliestActivityIso, refToday) + 1) : 1);
+  var collectedDeltaPct = (hasPrevPeriod && prevCollectedAmount > 0)
+    ? Math.round(((periodCollectedAmount - prevCollectedAmount) / prevCollectedAmount) * 100)
+    : null;
+  var scheduledPaidPct = scheduledExpected > 0 ? Math.min(100, Math.round((scheduledPaid / scheduledExpected) * 100)) : 0;
+  var periodSummary = {
+    collectedAmount: periodCollectedAmount,
+    collectedCount: periodCollectedCount,
+    collectedCash: periodCollectedCash,
+    collectedDigital: periodCollectedDigital,
+    prevCollectedAmount: hasPrevPeriod ? prevCollectedAmount : null,
+    collectedDeltaPct: collectedDeltaPct,
+    newSalesCount: newSalesCount,
+    newSalesFinanced: newSalesFinanced,
+    newSalesDown: newSalesDown,
+    scheduledCount: scheduledCount,
+    scheduledExpected: scheduledExpected,
+    scheduledPaid: scheduledPaid,
+    scheduledUnpaid: scheduledUnpaid,
+    scheduledPaidPct: scheduledPaidPct,
+    avgDailyCollected: Math.round(periodCollectedAmount / spanDays),
+    spanDays: spanDays
+  };
+  var dateWindows = {
+    overdue: winOverdue,
+    dueToday: winDueToday,
+    next7Days: winNext7,
+    next30Days: winNext30,
+    nextUpcoming: nextUpcoming,
+    lastPayment: lastPayment
+  };
+
+  var maxMonthlyCollection = 0;
+  var totalLast6MonthsCollected = 0;
+  for (var mc = 0; mc < monthlyCollections.length; mc++) {
+    totalLast6MonthsCollected += monthlyCollections[mc].amount;
+    if (monthlyCollections[mc].amount > maxMonthlyCollection) maxMonthlyCollection = monthlyCollections[mc].amount;
+  }
+  for (var mc2 = 0; mc2 < monthlyCollections.length; mc2++) {
+    var mItem = monthlyCollections[mc2];
+    mItem.barHeight = maxMonthlyCollection > 0 && mItem.amount > 0 ? Math.max(6, Math.round((mItem.amount / maxMonthlyCollection) * 108)) : 0;
+    mItem.barY = 132 - mItem.barHeight;
+  }
+
+  var maxMonthlyForecast = 0;
+  var totalNext6MonthsExpected = 0;
+  for (var mf = 0; mf < monthlyForecast.length; mf++) {
+    totalNext6MonthsExpected += monthlyForecast[mf].expected;
+    if (monthlyForecast[mf].expected > maxMonthlyForecast) maxMonthlyForecast = monthlyForecast[mf].expected;
+  }
+  for (var mf2 = 0; mf2 < monthlyForecast.length; mf2++) {
+    var fItem = monthlyForecast[mf2];
+    fItem.barHeight = maxMonthlyForecast > 0 && fItem.expected > 0 ? Math.max(6, Math.round((fItem.expected / maxMonthlyForecast) * 108)) : 0;
+    fItem.barY = 132 - fItem.barHeight;
+  }
+
+  var methodBreakdown = Object.keys(methodMap)
+    .map(function (k) {
+      var entry = methodMap[k];
+      entry.pct = totalPaymentVolume > 0 ? Math.round((entry.amount / totalPaymentVolume) * 100) : 0;
+      return entry;
+    })
+    .sort(function (a, b) { return b.amount - a.amount; });
+
+  for (var ab = 0; ab < agingBuckets.length; ab++) {
+    agingBuckets[ab].pct = agingTotal > 0 ? Math.round((agingBuckets[ab].amount / agingTotal) * 100) : 0;
+  }
+
+  var tenureBreakdown = Object.keys(tenureMap)
+    .map(function (k) {
+      var tEntry = tenureMap[k];
+      tEntry.pct = totalCustomers > 0 ? Math.round((tEntry.count / totalCustomers) * 100) : 0;
+      return tEntry;
+    })
+    .sort(function (a, b) { return a.months - b.months; });
+
+  var topProducts = Object.keys(productMap)
+    .map(function (k) {
+      var pr = productMap[k];
+      pr.pct = totalFinanced > 0 ? Math.round((pr.financed / totalFinanced) * 100) : 0;
+      return pr;
+    })
+    .sort(function (a, b) { return b.financed - a.financed; })
+    .slice(0, 5);
+
+  var topDebtors = safeLedgers
+    .filter(function (l) { return l.remainingDue > 0; })
+    .slice()
+    .sort(function (a, b) {
+      if (b.remainingDue !== a.remainingDue) return b.remainingDue - a.remainingDue;
+      return b.dueTillToday - a.dueTillToday;
+    })
+    .slice(0, 5);
+
+  return {
+    totalCustomers: totalCustomers,
+    activeCount: activeCount,
+    paidCount: paidCount,
+    upcomingCount: upcomingCount,
+    dueSoonCount: dueSoonCount,
+    overdueCount: overdueCount,
+    totalFinanced: totalFinanced,
+    totalCollected: totalCollected,
+    totalRemainingDue: totalRemainingDue,
+    totalDueTillToday: totalDueTillToday,
+    totalOverdue: totalOverdue,
+    totalDueToday: totalDueToday,
+    totalFutureDue: totalFutureDue,
+    totalMarketPrice: totalMarketPrice,
+    dealsWithMarketPrice: dealsWithMarketPrice,
+    totalDownPayment: totalDownPayment,
+    totalBookValue: totalBookValue,
+    totalEmiCharge: totalEmiCharge,
+    avgInterestRate: avgInterestRate,
+    avgDealSize: avgDealSize,
+    collectionPct: collectionPct,
+    parPct: parPct,
+    portfolioSegments: portfolioSegments,
+    statusSegments: statusSegments,
+    donutGradient: donutGradient,
+    monthlyCollections: monthlyCollections,
+    maxMonthlyCollection: maxMonthlyCollection,
+    totalLast6MonthsCollected: totalLast6MonthsCollected,
+    monthlyForecast: monthlyForecast,
+    maxMonthlyForecast: maxMonthlyForecast,
+    totalNext6MonthsExpected: totalNext6MonthsExpected,
+    overdueBacklog: overdueBacklog,
+    methodBreakdown: methodBreakdown,
+    dateRange: dateRange,
+    periodSummary: periodSummary,
+    dateWindows: dateWindows,
+    agingBuckets: agingBuckets,
+    tenureBreakdown: tenureBreakdown,
+    topProducts: topProducts,
+    topDebtors: topDebtors
+  };
+}
+
 function normalizeBdPhone(raw) {
   var cleaned = String(raw || "").trim().replace(/[\s\-().]/g, "");
   if (!cleaned) return null;
@@ -377,7 +1095,7 @@ function createDemoDataset(refToday) {
   var t = refToday || todayIso();
   var nowIso = t + "T10:00:00.000Z";
 
-  function makeDemoCustomer(id, name, phone, product, address, notes, totalDue, months, lmonthPct, saleDate, firstDueDate) {
+  function makeDemoCustomer(id, name, phone, product, address, notes, totalDue, months, lmonthPct, saleDate, firstDueDate, marketPrice, downPayment, interestRate) {
     var sched = buildInstallmentSchedule({ totalDue: totalDue, months: months, firstDueDate: firstDueDate, lmonthPct: lmonthPct });
     return {
       id: id,
@@ -386,6 +1104,9 @@ function createDemoDataset(refToday) {
       product: product,
       address: address,
       notes: notes,
+      marketPrice: marketPrice,
+      downPayment: downPayment,
+      interestRate: interestRate,
       totalDue: totalDue,
       months: months,
       typicalEmi: sched[0] ? sched[0].expected : 0,
@@ -410,7 +1131,10 @@ function createDemoDataset(refToday) {
       6,
       75,
       addMonthsIso(t, -2),
-      addDaysIso(addMonthsIso(t, -1), -12)
+      addDaysIso(addMonthsIso(t, -1), -12),
+      30000,
+      6500,
+      19
     ),
     makeDemoCustomer(
       "demo_cust_2",
@@ -423,7 +1147,10 @@ function createDemoDataset(refToday) {
       9,
       75,
       addMonthsIso(t, -3),
-      addDaysIso(addMonthsIso(t, -2), -5)
+      addDaysIso(addMonthsIso(t, -2), -5),
+      56000,
+      11700,
+      22
     ),
     makeDemoCustomer(
       "demo_cust_3",
@@ -436,7 +1163,10 @@ function createDemoDataset(refToday) {
       4,
       75,
       addMonthsIso(t, -1),
-      t
+      t,
+      20500,
+      5000,
+      16
     ),
     makeDemoCustomer(
       "demo_cust_4",
@@ -449,7 +1179,10 @@ function createDemoDataset(refToday) {
       6,
       75,
       addMonthsIso(t, -2),
-      addDaysIso(addMonthsIso(t, -1), 3)
+      addDaysIso(addMonthsIso(t, -1), 3),
+      35000,
+      8100,
+      19
     ),
     makeDemoCustomer(
       "demo_cust_5",
@@ -462,7 +1195,10 @@ function createDemoDataset(refToday) {
       3,
       75,
       addMonthsIso(t, -3),
-      addMonthsIso(t, -2)
+      addMonthsIso(t, -2),
+      17000,
+      4000,
+      15
     )
   ];
 
@@ -511,8 +1247,18 @@ function createDemoDataset(refToday) {
 // === END PURE DOMAIN FUNCTIONS ===
 
 (function () {
-  var APP_VERSION = "v2.0.2";
-  var APP_RELEASE_DATE = "15/12/2026";
+  var APP_VERSION = "v2.1.0";
+  var APP_RELEASE_DATE = "17/12/2026";
+  var DEFAULT_SHEET_URL = "https://script.google.com/macros/s/AKfycbxaKWKI9L3ZMWthUbEU9442ZjP3uO9zZVFnWTBF93QZ37Y7587YEUFvw95UXDVYU-cSpQ/exec";
+  var IS_LOCAL_HOST = (function () {
+    try {
+      var h = String(window.location && window.location.hostname || "").toLowerCase();
+      var proto = String(window.location && window.location.protocol || "").toLowerCase();
+      return proto === "file:" || h === "localhost" || h === "127.0.0.1" || h === "::1" || h === "[::1]" || h.endsWith(".local");
+    } catch (e) {
+      return false;
+    }
+  })();
 
   var STORAGE_KEYS = {
     MODE: "shohag_due_mode_v2",
@@ -597,11 +1343,15 @@ function createDemoDataset(refToday) {
         var settings = reactive(Object.assign({
           shopName: "Shohag Shop",
           defaultLmonthPct: 75,
-          sheetUrl: "",
+          sheetUrl: DEFAULT_SHEET_URL,
           sheetPin: ""
         }, savedSettings));
+        if (!String(settings.sheetUrl || "").trim()) {
+          settings.sheetUrl = DEFAULT_SHEET_URL;
+        }
 
         var initialMode = (function () {
+          if (!IS_LOCAL_HOST) return "live";
           try {
             var stored = localStorage.getItem(STORAGE_KEYS.MODE);
             if (stored === "demo" || stored === "live") return stored;
@@ -627,6 +1377,24 @@ function createDemoDataset(refToday) {
           demoPayments.value = seed.payments;
           safeWriteJson(STORAGE_KEYS.DEMO_CUSTOMERS, seed.customers);
           safeWriteJson(STORAGE_KEYS.DEMO_PAYMENTS, seed.payments);
+        } else {
+          // Backfill newly added demo reference fields onto cached demo customers
+          var demoRefMap = {};
+          createDemoDataset(today.value).customers.forEach(function (dc) { demoRefMap[dc.id] = dc; });
+          var demoUpdated = false;
+          demoCustomers.value.forEach(function (c) {
+            var refCust = demoRefMap[c.id];
+            if (!refCust) return;
+            ["marketPrice", "downPayment", "interestRate"].forEach(function (field) {
+              if ((c[field] === undefined || c[field] === null || c[field] === "") && refCust[field] !== undefined && refCust[field] !== "") {
+                c[field] = refCust[field];
+                demoUpdated = true;
+              }
+            });
+          });
+          if (demoUpdated) {
+            safeWriteJson(STORAGE_KEYS.DEMO_CUSTOMERS, demoCustomers.value);
+          }
         }
         if (!Array.isArray(demoPayments.value)) {
           demoPayments.value = [];
@@ -687,6 +1455,7 @@ function createDemoDataset(refToday) {
           { id: "customers", label: "Customers", icon: "bi bi-people" },
           { id: "alerts", label: "Alerts", icon: "bi bi-exclamation-circle" },
           { id: "payments", label: "Payments", icon: "bi bi-cash-stack" },
+          { id: "stats", label: "Stats", icon: "bi bi-bar-chart-line" },
           { id: "settings", label: "Settings", icon: "bi bi-sliders" }
         ];
         var activeTab = ref("customers");
@@ -800,21 +1569,26 @@ function createDemoDataset(refToday) {
           product: "",
           address: "",
           notes: "",
-          calcMode: false,
+          showRefFields: true,
           marketPrice: "",
           downPayment: "",
-          interestRate: "19",
+          interestRate: "",
           totalDue: "",
           months: 6,
           lmonthPct: 75,
-          customSplit: false,
-          typicalEmi: 0,
-          lastEmi: 0,
           saleDate: todayIso(),
           firstDueDate: addMonthsIso(todayIso(), 1),
-          firstDueTouched: false
+          firstDueTouched: false,
+          scheduleRows: [],
+          showScheduleEditor: false,
+          scheduleCustomized: false,
+          importBoxOpen: false,
+          importCodeText: "",
+          importError: "",
+          importSuccess: "",
+          planLocked: true
         });
-        var customerErrors = reactive({ name: "", product: "", totalDue: "" });
+        var customerErrors = reactive({ name: "", product: "", totalDue: "", schedule: "" });
 
         var paymentTargetId = ref("");
         var paymentForm = reactive({
@@ -861,6 +1635,66 @@ function createDemoDataset(refToday) {
           if (metrics.value.totalFinanced <= 0) return 0;
           return Math.min(100, Math.round((metrics.value.totalCollected / metrics.value.totalFinanced) * 100));
         });
+
+        var statsDatePresets = [
+          { id: "all", label: "All time" },
+          { id: "today", label: "Today" },
+          { id: "7d", label: "7 days" },
+          { id: "30d", label: "30 days" },
+          { id: "this_month", label: "This month" },
+          { id: "last_month", label: "Last month" },
+          { id: "this_year", label: "This year" },
+          { id: "custom", label: "Custom" }
+        ];
+        var statsRangePreset = ref("all");
+        var statsCustomFrom = ref("");
+        var statsCustomTo = ref("");
+
+        function selectStatsPreset(presetId) {
+          statsRangePreset.value = presetId;
+          if (presetId === "custom") {
+            if (!statsCustomFrom.value && !statsCustomTo.value) {
+              statsCustomFrom.value = addDaysIso(today.value, -29);
+              statsCustomTo.value = today.value;
+            }
+          } else {
+            var resolved = resolveStatsDateRange(presetId, "", "", today.value);
+            statsCustomFrom.value = resolved.from;
+            statsCustomTo.value = resolved.to;
+          }
+        }
+
+        function onStatsCustomDateInput() {
+          statsRangePreset.value = "custom";
+        }
+
+        function resetStatsDateRange() {
+          selectStatsPreset("all");
+        }
+
+        var businessStats = computed(function () {
+          return computeBusinessStats(ledgers.value, activePayments.value, today.value, {
+            preset: statsRangePreset.value,
+            from: statsCustomFrom.value,
+            to: statsCustomTo.value
+          });
+        });
+
+        var selectedCollectionIdx = ref(5);
+        var selectedForecastIdx = ref(0);
+
+        var selectedCollectionMonth = computed(function () {
+          return businessStats.value.monthlyCollections[selectedCollectionIdx.value] || businessStats.value.monthlyCollections[5] || null;
+        });
+
+        var selectedForecastMonth = computed(function () {
+          return businessStats.value.monthlyForecast[selectedForecastIdx.value] || businessStats.value.monthlyForecast[0] || null;
+        });
+
+        function jumpToStatusFilter(filterKey) {
+          filter.value = filterKey || "all";
+          activeTab.value = "customers";
+        }
 
         var filteredLedgers = computed(function () {
           var q = searchQuery.value.trim().toLowerCase();
@@ -956,20 +1790,31 @@ function createDemoDataset(refToday) {
           return "mode-dot-live-ok";
         });
 
+        var previewTotalDue = computed(function () {
+          return Math.max(0, Math.round(parseNumInput(customerForm.totalDue)));
+        });
+
         var previewScheduleSummary = computed(function () {
-          var totalDue = Math.max(0, Math.round(parseNumInput(customerForm.totalDue)));
+          var rows = customerForm.scheduleRows;
+          if (Array.isArray(rows) && rows.length > 0) {
+            return {
+              typical: Math.max(0, Math.round(Number(rows[0].expected) || 0)),
+              last: Math.max(0, Math.round(Number(rows[rows.length - 1].expected) || 0)),
+              total: rows.reduce(function (s, r) { return s + Math.max(0, Math.round(Number(r.expected) || 0)); }, 0)
+            };
+          }
+          var totalDue = previewTotalDue.value;
           var months = Math.max(1, Math.round(Number(customerForm.months) || 1));
           var sched = buildInstallmentSchedule({
             totalDue: totalDue,
             months: months,
             firstDueDate: customerForm.firstDueDate || today.value,
-            typicalEmi: customerForm.customSplit ? customerForm.typicalEmi : undefined,
-            lastEmi: customerForm.customSplit ? customerForm.lastEmi : undefined,
             lmonthPct: customerForm.lmonthPct
           });
           return {
             typical: sched[0] ? sched[0].expected : 0,
-            last: sched[sched.length - 1] ? sched[sched.length - 1].expected : 0
+            last: sched[sched.length - 1] ? sched[sched.length - 1].expected : 0,
+            total: totalDue
           };
         });
 
@@ -985,6 +1830,31 @@ function createDemoDataset(refToday) {
 
         var detailLedger = computed(function () {
           return ledgers.value.find(function (l) { return l.customer.id === detailCustomerId.value; }) || null;
+        });
+
+        var detailDealInfo = computed(function () {
+          if (!detailLedger.value) return null;
+          var c = detailLedger.value.customer;
+          var marketPrice = Math.max(0, Math.round(Number(c.marketPrice) || 0));
+          var downPayment = Math.max(0, Math.round(Number(c.downPayment) || 0));
+          var hasRate = c.interestRate !== "" && c.interestRate !== undefined && c.interestRate !== null && Number.isFinite(Number(c.interestRate));
+          var interestRate = hasRate ? Number(c.interestRate) : "";
+          var downPct = marketPrice > 0 && downPayment > 0 ? Math.round((downPayment / marketPrice) * 100) : 0;
+          var principal = marketPrice > 0 ? Math.max(0, marketPrice - downPayment) : 0;
+          var charge = marketPrice > 0 ? Math.max(0, c.totalDue - principal) : 0;
+          var totalPrice = marketPrice > 0 ? downPayment + c.totalDue : 0;
+          var hasCustomSchedule = Array.isArray(c.customSchedule) && c.customSchedule.length > 0;
+          return {
+            marketPrice: marketPrice,
+            downPayment: downPayment,
+            downPct: downPct,
+            principal: principal,
+            charge: charge,
+            totalPrice: totalPrice,
+            hasRate: hasRate,
+            interestRate: interestRate,
+            hasCustomSchedule: hasCustomSchedule
+          };
         });
 
         var receiptLedger = computed(function () {
@@ -1035,6 +1905,14 @@ function createDemoDataset(refToday) {
             try { if (el.matches(":popover-open")) el.hidePopover(); } catch (e) {}
           }
           openReceiptDialog(cid, pay, pay ? "payment" : "ledger");
+        }
+
+        function resetDialogScroll(dlg) {
+          nextTick(function () {
+            if (!dlg) return;
+            var body = dlg.querySelector(".dialog-body");
+            if (body) body.scrollTop = 0;
+          });
         }
 
         function closeDialog(refName) {
@@ -1089,14 +1967,165 @@ function createDemoDataset(refToday) {
         }
 
         // Customer Form Actions
+        function syncScheduleRowsFromParams() {
+          var months = Math.max(1, Math.min(24, Math.round(Number(customerForm.months) || 1)));
+          var firstDue = customerForm.firstDueDate || today.value;
+          var sched = buildInstallmentSchedule({
+            totalDue: previewTotalDue.value,
+            months: months,
+            firstDueDate: firstDue,
+            lmonthPct: customerForm.lmonthPct
+          });
+          customerForm.scheduleRows = sched.map(function (r) {
+            return { dueDate: r.dueDate, expected: r.expected };
+          });
+          customerErrors.schedule = "";
+        }
+
+        function resetScheduleToAuto() {
+          customerForm.scheduleCustomized = false;
+          syncScheduleRowsFromParams();
+        }
+
+        function onScheduleCellAmountInput() {
+          customerForm.scheduleCustomized = true;
+          customerErrors.schedule = "";
+          var sum = customerForm.scheduleRows.reduce(function (s, r) {
+            return s + Math.max(0, Math.round(Number(r.expected) || 0));
+          }, 0);
+          customerForm.totalDue = String(sum);
+          clearCustomerError("totalDue");
+        }
+
+        function onScheduleCellDateInput() {
+          customerForm.scheduleCustomized = true;
+        }
+
+        watch(
+          function () {
+            return [customerForm.totalDue, customerForm.months, customerForm.lmonthPct, customerForm.firstDueDate];
+          },
+          function () {
+            if (!customerForm.scheduleCustomized) {
+              syncScheduleRowsFromParams();
+            } else if (customerForm.scheduleRows.length !== Math.max(1, Math.min(24, Math.round(Number(customerForm.months) || 1)))) {
+              // If user explicitly changes month count while customized, adjust row count preserving existing cells
+              var targetMonths = Math.max(1, Math.min(24, Math.round(Number(customerForm.months) || 1)));
+              var firstDue = customerForm.firstDueDate || today.value;
+              var nextRows = [];
+              for (var i = 0; i < targetMonths; i++) {
+                var prev = customerForm.scheduleRows[i];
+                nextRows.push({
+                  dueDate: (prev && prev.dueDate) ? prev.dueDate : addMonthsIso(firstDue, i),
+                  expected: prev ? Math.max(0, Math.round(Number(prev.expected) || 0)) : 0
+                });
+              }
+              customerForm.scheduleRows = nextRows;
+              var sum = nextRows.reduce(function (s, r) { return s + r.expected; }, 0);
+              customerForm.totalDue = String(sum);
+            }
+          }
+        );
+
         function recalcFromCashPrice() {
           var market = Math.max(0, parseNumInput(customerForm.marketPrice));
           var down = Math.max(0, parseNumInput(customerForm.downPayment));
           var rate = Math.max(0, parseNumInput(customerForm.interestRate));
           var rem = Math.max(0, market - down);
           var total = Math.round(rem + rem * (rate / 100));
+          customerForm.scheduleCustomized = false;
           customerForm.totalDue = String(total);
           clearCustomerError("totalDue");
+          syncScheduleRowsFromParams();
+        }
+
+        function applyEmiCode(rawText) {
+          var decoded = decodeEmiCode(rawText);
+          if (!decoded) {
+            customerForm.importSuccess = "";
+            customerForm.importError = "Invalid EMI code. Copy the full EMI1:... code from the Calculator app.";
+            return false;
+          }
+          customerForm.importError = "";
+          customerForm.importBoxOpen = false;
+          customerForm.importCodeText = "";
+
+          customerForm.marketPrice = decoded.marketPrice !== "" ? String(decoded.marketPrice) : "";
+          customerForm.downPayment = decoded.downPayment !== "" ? String(decoded.downPayment) : "";
+          customerForm.interestRate = decoded.interestRate !== "" ? String(decoded.interestRate) : "";
+          customerForm.showRefFields = true;
+
+          customerForm.months = decoded.months;
+          customerForm.lmonthPct = decoded.lmonthPct;
+          customerForm.scheduleCustomized = true;
+          customerForm.totalDue = String(decoded.totalDue);
+
+          var firstDue = customerForm.firstDueDate || addMonthsIso(customerForm.saleDate || today.value, 1);
+          if (decoded.scheduleAmounts) {
+            customerForm.scheduleRows = decoded.scheduleAmounts.map(function (amt, idx) {
+              return { dueDate: addMonthsIso(firstDue, idx), expected: amt };
+            });
+          } else {
+            var sched = buildInstallmentSchedule({
+              totalDue: decoded.totalDue,
+              months: decoded.months,
+              firstDueDate: firstDue,
+              typicalEmi: decoded.typicalEmi,
+              lastEmi: decoded.lastEmi,
+              lmonthPct: decoded.lmonthPct
+            });
+            customerForm.scheduleRows = sched.map(function (r) {
+              return { dueDate: r.dueDate, expected: r.expected };
+            });
+          }
+          customerForm.showScheduleEditor = true;
+          customerForm.planLocked = true;
+          clearCustomerError("totalDue");
+          customerErrors.schedule = "";
+          customerForm.importSuccess = "Imported ৳ " + formatTaka(decoded.totalDue) + " (" + decoded.months + " months" +
+            (decoded.interestRate !== "" ? " · " + decoded.interestRate + "% rate" : "") + ") from EMI code.";
+          return true;
+        }
+
+        function testImportCode() {
+          var sampleCode = encodeEmiCode({
+            v: 1,
+            mp: 50000,
+            dp: 10000,
+            rem: 40000,
+            rate: 19,
+            chg: 7600,
+            tp: 57600,
+            due: 47600,
+            m: 6,
+            lp: 75,
+            typ: 8278,
+            lst: 6210,
+            sch: [8278, 8278, 8278, 8278, 8278, 6210]
+          });
+          applyEmiCode(sampleCode);
+        }
+
+        async function grabClipboardCode() {
+          customerForm.importError = "";
+          if (!navigator.clipboard || !navigator.clipboard.readText) {
+            customerForm.importBoxOpen = true;
+            return;
+          }
+          try {
+            var text = await navigator.clipboard.readText();
+            if (!applyEmiCode(text)) {
+              customerForm.importBoxOpen = true;
+              customerForm.importCodeText = String(text || "").trim();
+            }
+          } catch (e) {
+            customerForm.importBoxOpen = true;
+            customerForm.importError = "Clipboard access blocked — paste the code below and tap Apply.";
+          }
+        }
+
+        function applyManualImportCode() {
+          applyEmiCode(customerForm.importCodeText);
         }
 
         function onSaleDateChange() {
@@ -1129,29 +2158,60 @@ function createDemoDataset(refToday) {
             product: "",
             address: "",
             notes: "",
-            calcMode: false,
+            showRefFields: true,
             marketPrice: "",
             downPayment: "",
-            interestRate: "19",
+            interestRate: "",
             totalDue: "",
             months: 6,
             lmonthPct: settings.defaultLmonthPct ?? 75,
-            customSplit: false,
-            typicalEmi: 0,
-            lastEmi: 0,
             saleDate: t,
             firstDueDate: addMonthsIso(t, 1),
-            firstDueTouched: false
+            firstDueTouched: false,
+            scheduleRows: [],
+            showScheduleEditor: false,
+            scheduleCustomized: false,
+            importBoxOpen: false,
+            importCodeText: "",
+            importError: "",
+            importSuccess: "",
+            planLocked: true
           });
+          syncScheduleRowsFromParams();
           customerErrors.name = "";
           customerErrors.product = "";
           customerErrors.totalDue = "";
+          customerErrors.schedule = "";
           customerDialogRef.value.showModal();
+          resetDialogScroll(customerDialogRef.value);
           nextTick(function () { if (custNameInputRef.value) custNameInputRef.value.focus(); });
         }
 
         function openEditCustomerDialog(c) {
           closeDialog("detailDialogRef");
+          var hasCustom = Array.isArray(c.customSchedule) && c.customSchedule.length > 0;
+          var builtSched = buildInstallmentSchedule({
+            totalDue: c.totalDue,
+            months: c.months,
+            firstDueDate: c.firstDueDate || today.value,
+            typicalEmi: c.typicalEmi,
+            lastEmi: c.lastEmi,
+            lmonthPct: c.lmonthPct,
+            customSchedule: c.customSchedule
+          });
+          var defaultSched = buildInstallmentSchedule({
+            totalDue: c.totalDue,
+            months: c.months,
+            firstDueDate: c.firstDueDate || today.value,
+            lmonthPct: c.lmonthPct
+          });
+          var differsFromDefault = hasCustom || builtSched.some(function (r, idx) {
+            return !defaultSched[idx] || r.expected !== defaultSched[idx].expected || r.dueDate !== defaultSched[idx].dueDate;
+          });
+          var hasRef = (c.marketPrice !== undefined && c.marketPrice !== "" && c.marketPrice !== null) ||
+                       (c.downPayment !== undefined && c.downPayment !== "" && c.downPayment !== null) ||
+                       (c.interestRate !== undefined && c.interestRate !== "" && c.interestRate !== null);
+
           Object.assign(customerForm, {
             id: c.id,
             name: c.name,
@@ -1159,24 +2219,31 @@ function createDemoDataset(refToday) {
             product: c.product,
             address: c.address,
             notes: c.notes,
-            calcMode: false,
-            marketPrice: "",
-            downPayment: "",
-            interestRate: "19",
+            showRefFields: true,
+            marketPrice: c.marketPrice !== "" && c.marketPrice !== undefined && c.marketPrice !== null ? String(c.marketPrice) : "",
+            downPayment: c.downPayment !== "" && c.downPayment !== undefined && c.downPayment !== null ? String(c.downPayment) : "",
+            interestRate: c.interestRate !== "" && c.interestRate !== undefined && c.interestRate !== null ? String(c.interestRate) : "",
             totalDue: String(c.totalDue),
             months: c.months,
             lmonthPct: c.lmonthPct,
-            customSplit: false,
-            typicalEmi: c.typicalEmi,
-            lastEmi: c.lastEmi,
             saleDate: c.saleDate || today.value,
             firstDueDate: c.firstDueDate || addMonthsIso(today.value, 1),
-            firstDueTouched: true
+            firstDueTouched: true,
+            scheduleRows: builtSched.map(function (r) { return { dueDate: r.dueDate, expected: r.expected }; }),
+            showScheduleEditor: differsFromDefault,
+            scheduleCustomized: differsFromDefault,
+            importBoxOpen: false,
+            importCodeText: "",
+            importError: "",
+            importSuccess: "",
+            planLocked: true
           });
           customerErrors.name = "";
           customerErrors.product = "";
           customerErrors.totalDue = "";
+          customerErrors.schedule = "";
           customerDialogRef.value.showModal();
+          resetDialogScroll(customerDialogRef.value);
           nextTick(function () { if (custNameInputRef.value) custNameInputRef.value.focus(); });
         }
 
@@ -1184,6 +2251,7 @@ function createDemoDataset(refToday) {
           validateCustomerField("name");
           validateCustomerField("product");
           validateCustomerField("totalDue");
+          customerErrors.schedule = "";
 
           if (customerErrors.name) {
             if (custNameInputRef.value) custNameInputRef.value.focus();
@@ -1194,24 +2262,46 @@ function createDemoDataset(refToday) {
             return;
           }
           if (customerErrors.totalDue) {
-            if (custTotalDueInputRef.value) custTotalDueInputRef.value.focus();
+            customerForm.planLocked = false;
+            nextTick(function () { if (custTotalDueInputRef.value) custTotalDueInputRef.value.focus(); });
             return;
           }
 
           var nowIso = new Date().toISOString();
           var list = activeCustomers.value;
           var existing = customerForm.id ? list.find(function (c) { return c.id === customerForm.id; }) : null;
-          var totalDue = Math.round(parseNumInput(customerForm.totalDue));
           var months = Math.max(1, Math.min(24, Math.round(Number(customerForm.months) || 6)));
           var lmonthPct = Math.min(100, Math.max(0, Number(customerForm.lmonthPct ?? 75)));
-          var sched = buildInstallmentSchedule({
-            totalDue: totalDue,
-            months: months,
-            firstDueDate: customerForm.firstDueDate || today.value,
-            typicalEmi: customerForm.customSplit ? customerForm.typicalEmi : undefined,
-            lastEmi: customerForm.customSplit ? customerForm.lastEmi : undefined,
-            lmonthPct: lmonthPct
+
+          var cleanRows = customerForm.scheduleRows.map(function (r, idx) {
+            return {
+              dueDate: r.dueDate || addMonthsIso(customerForm.firstDueDate || today.value, idx),
+              expected: Math.max(0, Math.round(Number(r.expected) || 0))
+            };
           });
+          var totalDue = customerForm.scheduleCustomized && cleanRows.length > 0
+            ? cleanRows.reduce(function (s, r) { return s + r.expected; }, 0)
+            : Math.round(parseNumInput(customerForm.totalDue));
+
+          if (totalDue <= 0) {
+            customerErrors.totalDue = "Enter a total due amount greater than 0.";
+            customerForm.planLocked = false;
+            nextTick(function () { if (custTotalDueInputRef.value) custTotalDueInputRef.value.focus(); });
+            return;
+          }
+
+          var sched = customerForm.scheduleCustomized && cleanRows.length === months
+            ? cleanRows
+            : buildInstallmentSchedule({
+                totalDue: totalDue,
+                months: months,
+                firstDueDate: customerForm.firstDueDate || today.value,
+                lmonthPct: lmonthPct
+              });
+
+          var mpRaw = String(customerForm.marketPrice || "").trim();
+          var dpRaw = String(customerForm.downPayment || "").trim();
+          var rateRaw = String(customerForm.interestRate || "").trim();
 
           var record = {
             id: existing ? existing.id : generateId(appMode.value === "demo" ? "demo_cust" : "cust"),
@@ -1220,11 +2310,15 @@ function createDemoDataset(refToday) {
             product: customerForm.product.trim(),
             address: customerForm.address.trim(),
             notes: customerForm.notes.trim(),
+            marketPrice: mpRaw !== "" ? Math.max(0, Math.round(parseNumInput(mpRaw))) : "",
+            downPayment: dpRaw !== "" ? Math.max(0, Math.round(parseNumInput(dpRaw))) : "",
+            interestRate: rateRaw !== "" ? Math.max(0, parseNumInput(rateRaw)) : "",
             totalDue: totalDue,
             months: months,
             typicalEmi: sched[0] ? sched[0].expected : 0,
             lastEmi: sched[sched.length - 1] ? sched[sched.length - 1].expected : 0,
             lmonthPct: lmonthPct,
+            customSchedule: customerForm.scheduleCustomized ? cleanRows : null,
             saleDate: customerForm.saleDate || today.value,
             firstDueDate: customerForm.firstDueDate || addMonthsIso(today.value, 1),
             createdAt: existing ? existing.createdAt : nowIso,
@@ -1265,6 +2359,7 @@ function createDemoDataset(refToday) {
           paymentForm.openReceipt = false;
           paymentError.value = "";
           paymentDialogRef.value.showModal();
+          resetDialogScroll(paymentDialogRef.value);
           nextTick(function () { if (payAmountInputRef.value) payAmountInputRef.value.focus(); });
         }
 
@@ -1315,13 +2410,20 @@ function createDemoDataset(refToday) {
           confirmDeleteCustomerId.value = null;
           confirmDeletePaymentId.value = null;
           detailDialogRef.value.showModal();
+          resetDialogScroll(detailDialogRef.value);
         }
 
         function openReceiptDialog(customerId, payment, mode) {
+          var hasCustomer = activeCustomers.value.some(function (c) { return c.id === customerId; });
+          if (!hasCustomer) {
+            showToast("Customer record no longer exists", "warning");
+            return;
+          }
           receiptState.customerId = customerId;
           receiptState.payment = payment || null;
           receiptState.mode = mode || (payment ? "payment" : "ledger");
           receiptDialogRef.value.showModal();
+          resetDialogScroll(receiptDialogRef.value);
         }
 
         async function copyReceipt() {
@@ -1384,6 +2486,19 @@ function createDemoDataset(refToday) {
           }
         }
 
+        function applyRemoteSettings(data) {
+          if (data && data.settings && data.settings.shopName) {
+            settings.shopName = String(data.settings.shopName).trim() || settings.shopName;
+            settingsDraft.shopName = settings.shopName;
+            safeWriteJson(STORAGE_KEYS.SETTINGS, {
+              shopName: settings.shopName,
+              defaultLmonthPct: settings.defaultLmonthPct,
+              sheetUrl: settings.sheetUrl,
+              sheetPin: settings.sheetPin
+            });
+          }
+        }
+
         async function syncNow(showFeedback) {
           if (appMode.value !== "live" || !settings.sheetUrl || syncState.syncing) return;
           syncState.syncing = true;
@@ -1397,6 +2512,7 @@ function createDemoDataset(refToday) {
             var data = await callAppsScript({ action: "sync" });
             if (Array.isArray(data.customers)) liveCustomers.value = data.customers;
             if (Array.isArray(data.payments)) livePayments.value = data.payments;
+            applyRemoteSettings(data);
             syncState.lastSyncedAt = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
             if (showFeedback) showToast("Synced with Google Sheets", "success");
           } catch (err) {
@@ -1431,12 +2547,14 @@ function createDemoDataset(refToday) {
         }
 
         function useDemoMode() {
+          if (!IS_LOCAL_HOST) return;
           appMode.value = "demo";
           closeDialog("syncDialogRef");
           showToast("Switched to Test Data mode", "info");
         }
 
         function resetDemoData() {
+          if (!IS_LOCAL_HOST) return;
           var seed = createDemoDataset(today.value);
           demoCustomers.value = seed.customers;
           demoPayments.value = seed.payments;
@@ -1447,8 +2565,16 @@ function createDemoDataset(refToday) {
           appMode.value = "live";
           if (settings.sheetUrl && isOnline.value) {
             await syncNow(true);
+            if (!syncState.lastError) closeDialog("syncDialogRef");
+          } else if (settings.sheetUrl) {
+            closeDialog("syncDialogRef");
+            showToast("Switched to Live Sync mode (offline)", "info");
           } else {
-            showToast("Switched to Live Sync mode", "info");
+            showToast("Paste your Google Sheet Web App URL to connect", "info");
+            nextTick(function () {
+              var urlEl = document.getElementById("syncUrlInput");
+              if (urlEl) urlEl.focus();
+            });
           }
         }
 
@@ -1476,6 +2602,7 @@ function createDemoDataset(refToday) {
             liveQueue.value = [];
             if (Array.isArray(data.customers)) liveCustomers.value = data.customers;
             if (Array.isArray(data.payments)) livePayments.value = data.payments;
+            applyRemoteSettings(data);
             syncState.lastSyncedAt = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
             showToast("Pushed live data to Google Sheet", "success");
           } catch (err) {
@@ -1497,7 +2624,14 @@ function createDemoDataset(refToday) {
         }
 
         function saveShopPreferences() {
-          persistSettingsFromDraft();
+          settings.shopName = (settingsDraft.shopName || "Shohag Shop").trim();
+          settings.defaultLmonthPct = Math.min(100, Math.max(0, Number(settingsDraft.defaultLmonthPct ?? 75)));
+          safeWriteJson(STORAGE_KEYS.SETTINGS, {
+            shopName: settings.shopName,
+            defaultLmonthPct: settings.defaultLmonthPct,
+            sheetUrl: settings.sheetUrl,
+            sheetPin: settings.sheetPin
+          });
           showToast("Preferences saved", "success");
         }
 
@@ -1568,6 +2702,18 @@ function createDemoDataset(refToday) {
           try { localStorage.setItem(STORAGE_KEYS.INSTALL_SEEN, "1"); } catch (e) {}
         }
 
+        function checkUrlHashImport() {
+          var h = String(window.location.hash || "");
+          if (!h.startsWith("#emi=")) return;
+          var rawCode = decodeURIComponent(h.slice(5));
+          try {
+            history.replaceState(null, "", window.location.pathname + window.location.search);
+          } catch (e) {}
+          activeTab.value = "customers";
+          openNewCustomerDialog();
+          applyEmiCode(rawCode);
+        }
+
         onMounted(function () {
           setupDialogLightDismissFallback();
 
@@ -1585,6 +2731,11 @@ function createDemoDataset(refToday) {
               applyThemeToDom(nextMode);
             }
           });
+
+          document.addEventListener("wheel", function () {
+            var el = document.activeElement;
+            if (el && el.tagName === "INPUT" && el.type === "number") el.blur();
+          }, { passive: true });
 
           window.addEventListener("beforeinstallprompt", function (e) {
             e.preventDefault();
@@ -1617,11 +2768,15 @@ function createDemoDataset(refToday) {
           if (appMode.value === "live" && settings.sheetUrl && isOnline.value) {
             syncNow(false);
           }
+
+          window.addEventListener("hashchange", checkUrlHashImport);
+          checkUrlHashImport();
         });
 
         return {
           APP_VERSION: APP_VERSION,
           APP_RELEASE_DATE: APP_RELEASE_DATE,
+          isLocalDev: IS_LOCAL_HOST,
           today: today,
           isOnline: isOnline,
           appMode: appMode,
@@ -1647,6 +2802,20 @@ function createDemoDataset(refToday) {
           enrichedPayments: enrichedPayments,
           metrics: metrics,
           collectionPct: collectionPct,
+          statsDatePresets: statsDatePresets,
+          statsRangePreset: statsRangePreset,
+          statsCustomFrom: statsCustomFrom,
+          statsCustomTo: statsCustomTo,
+          selectStatsPreset: selectStatsPreset,
+          onStatsCustomDateInput: onStatsCustomDateInput,
+          resetStatsDateRange: resetStatsDateRange,
+          businessStats: businessStats,
+          selectedCollectionIdx: selectedCollectionIdx,
+          selectedForecastIdx: selectedForecastIdx,
+          selectedCollectionMonth: selectedCollectionMonth,
+          selectedForecastMonth: selectedForecastMonth,
+          formatCompactTaka: formatCompactTaka,
+          jumpToStatusFilter: jumpToStatusFilter,
           liveQueue: liveQueue,
           syncState: syncState,
           canInstall: canInstall,
@@ -1671,12 +2840,14 @@ function createDemoDataset(refToday) {
           importFileRef: importFileRef,
           customerForm: customerForm,
           customerErrors: customerErrors,
+          previewTotalDue: previewTotalDue,
           previewScheduleSummary: previewScheduleSummary,
           paymentForm: paymentForm,
           paymentError: paymentError,
           paymentTargetLedger: paymentTargetLedger,
           previewRemainingAfterPayment: previewRemainingAfterPayment,
           detailLedger: detailLedger,
+          detailDealInfo: detailDealInfo,
           detailTab: detailTab,
           confirmDeleteCustomerId: confirmDeleteCustomerId,
           confirmDeletePaymentId: confirmDeletePaymentId,
@@ -1703,6 +2874,12 @@ function createDemoDataset(refToday) {
           syncNow: syncNow,
           openNewCustomerDialog: openNewCustomerDialog,
           openEditCustomerDialog: openEditCustomerDialog,
+          resetScheduleToAuto: resetScheduleToAuto,
+          onScheduleCellAmountInput: onScheduleCellAmountInput,
+          onScheduleCellDateInput: onScheduleCellDateInput,
+          grabClipboardCode: grabClipboardCode,
+          applyManualImportCode: applyManualImportCode,
+          testImportCode: testImportCode,
           recalcFromCashPrice: recalcFromCashPrice,
           onSaleDateChange: onSaleDateChange,
           validateCustomerField: validateCustomerField,

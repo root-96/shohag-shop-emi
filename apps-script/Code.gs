@@ -15,6 +15,16 @@ var DEFAULT_PIN = "";
 var CUSTOMERS_SHEET = "Customers";
 var PAYMENTS_SHEET = "Payments";
 var SUMMARY_SHEET = "Summary";
+var SETTINGS_SHEET = "Settings";
+
+var SETTINGS_HEADERS = ["Config_Key", "Config_Value"];
+var DEFAULT_SETTINGS_ROWS = [
+  ["Shop_Name", "Shohag Shop"],
+  ["Currency", "৳"],
+  ["Timezone", "Asia/Dhaka"],
+  ["App_PIN", "2580"],
+  ["Master_PIN", "2345"]
+];
 
 var CUSTOMER_HEADERS = [
   "id",
@@ -31,7 +41,11 @@ var CUSTOMER_HEADERS = [
   "saleDate",
   "firstDueDate",
   "createdAt",
-  "updatedAt"
+  "updatedAt",
+  "marketPrice",
+  "downPayment",
+  "interestRate",
+  "customSchedule"
 ];
 
 var PAYMENT_HEADERS = [
@@ -44,20 +58,54 @@ var PAYMENT_HEADERS = [
   "createdAt"
 ];
 
-function getConfiguredPin_() {
+function readSettings_(ss) {
+  var out = {};
+  var sheet = ss ? ss.getSheetByName(SETTINGS_SHEET) : null;
+  if (!sheet || sheet.getLastRow() < 2) return out;
+  var rows = sheet.getRange(2, 1, sheet.getLastRow() - 1, 2).getValues();
+  for (var i = 0; i < rows.length; i++) {
+    var key = String(rows[i][0] === null || rows[i][0] === undefined ? "" : rows[i][0]).trim();
+    if (!key) continue;
+    var val = rows[i][1] === null || rows[i][1] === undefined ? "" : String(rows[i][1]).trim();
+    out[key] = val;
+  }
+  return out;
+}
+
+function publicSettings_(settingsMap) {
+  var s = settingsMap || {};
+  return {
+    shopName: s.Shop_Name || "Shohag Shop",
+    currency: s.Currency || "৳",
+    timezone: s.Timezone || "Asia/Dhaka"
+  };
+}
+
+function getConfiguredPins_(ss) {
+  var pins = [];
+  var s = readSettings_(ss);
+  if (s.App_PIN) pins.push(String(s.App_PIN).trim());
+  if (s.Master_PIN) pins.push(String(s.Master_PIN).trim());
   try {
     var prop = PropertiesService.getScriptProperties().getProperty("SHOP_PIN");
     if (prop !== null && prop !== undefined && String(prop).trim() !== "") {
-      return String(prop).trim();
+      pins.push(String(prop).trim());
     }
   } catch (e) {}
-  return String(DEFAULT_PIN || "").trim();
+  if (String(DEFAULT_PIN || "").trim() !== "") {
+    pins.push(String(DEFAULT_PIN || "").trim());
+  }
+  return pins;
 }
 
-function isAuthorized_(pin) {
-  var expected = getConfiguredPin_();
-  if (!expected) return true;
-  return String(pin || "").trim() === expected;
+function isAuthorized_(pin, ss) {
+  var pins = getConfiguredPins_(ss);
+  if (pins.length === 0) return true;
+  var candidate = String(pin || "").trim();
+  for (var i = 0; i < pins.length; i++) {
+    if (candidate === pins[i]) return true;
+  }
+  return false;
 }
 
 function jsonOut_(obj) {
@@ -100,6 +148,16 @@ function ensureSheetWithHeaders_(ss, name, headers) {
       .setFontWeight("bold");
     sheet.setFrozenRows(1);
     created = true;
+  } else if (sheet.getLastColumn() < headers.length) {
+    var existingCols = sheet.getLastColumn();
+    var missing = headers.slice(existingCols);
+    if (missing.length > 0) {
+      var addRange = sheet.getRange(1, existingCols + 1, 1, missing.length);
+      addRange.setValues([missing])
+        .setBackground("#0284C7")
+        .setFontColor("#FFFFFF")
+        .setFontWeight("bold");
+    }
   }
   return { sheet: sheet, created: created };
 }
@@ -119,6 +177,7 @@ function setupSheets() {
     cInfo.sheet.getRange("G2:G").setNumberFormat("৳#,##0");
     cInfo.sheet.getRange("I2:J").setNumberFormat("৳#,##0");
     cInfo.sheet.getRange("L2:M").setNumberFormat("@");
+    cInfo.sheet.getRange("P2:Q").setNumberFormat("৳#,##0");
   }
 
   if (pInfo.created) {
@@ -151,17 +210,50 @@ function setupSheets() {
     summary.setFrozenRows(1);
   }
 
+  var settingsSheet = ss.getSheetByName(SETTINGS_SHEET);
+  if (!settingsSheet) {
+    settingsSheet = ss.insertSheet(SETTINGS_SHEET);
+  }
+  if (settingsSheet.getLastRow() === 0) {
+    settingsSheet.getRange(1, 1, 1, 2).setValues([SETTINGS_HEADERS]);
+    settingsSheet.getRange(1, 1, 1, 2)
+      .setBackground("#1E293B")
+      .setFontColor("#FFFFFF")
+      .setFontWeight("bold")
+      .setHorizontalAlignment("center");
+    settingsSheet.getRange(2, 1, DEFAULT_SETTINGS_ROWS.length, 2).setValues(DEFAULT_SETTINGS_ROWS);
+    settingsSheet.getRange(2, 2, DEFAULT_SETTINGS_ROWS.length, 1).setNumberFormat("@");
+    settingsSheet.setColumnWidth(1, 180);
+    settingsSheet.setColumnWidth(2, 200);
+    settingsSheet.setFrozenRows(1);
+  }
+
   return ss;
+}
+
+function parseJsonArrayCell_(val) {
+  if (!val) return null;
+  try {
+    var parsed = JSON.parse(String(val));
+    return Array.isArray(parsed) && parsed.length > 0 ? parsed : null;
+  } catch (e) {
+    return null;
+  }
 }
 
 function readCustomers_(ss) {
   var sheet = ss.getSheetByName(CUSTOMERS_SHEET);
   if (!sheet || sheet.getLastRow() < 2) return [];
-  var rows = sheet.getRange(2, 1, sheet.getLastRow() - 1, CUSTOMER_HEADERS.length).getValues();
+  var cols = Math.min(CUSTOMER_HEADERS.length, Math.max(15, sheet.getLastColumn()));
+  var rows = sheet.getRange(2, 1, sheet.getLastRow() - 1, cols).getValues();
   var out = [];
   for (var i = 0; i < rows.length; i++) {
     var r = rows[i];
     if (!r[0]) continue;
+    var mp = (r.length > 15 && r[15] !== "" && r[15] !== null && r[15] !== undefined) ? Math.round(Number(r[15]) || 0) : "";
+    var dp = (r.length > 16 && r[16] !== "" && r[16] !== null && r[16] !== undefined) ? Math.round(Number(r[16]) || 0) : "";
+    var rate = (r.length > 17 && r[17] !== "" && r[17] !== null && r[17] !== undefined) ? Number(r[17]) : "";
+    var customSched = r.length > 18 ? parseJsonArrayCell_(r[18]) : null;
     out.push({
       id: String(r[0]),
       name: String(r[1] || ""),
@@ -177,7 +269,11 @@ function readCustomers_(ss) {
       saleDate: formatDateCell_(r[11]),
       firstDueDate: formatDateCell_(r[12]),
       createdAt: formatIsoTimestamp_(r[13]),
-      updatedAt: formatIsoTimestamp_(r[14])
+      updatedAt: formatIsoTimestamp_(r[14]),
+      marketPrice: mp,
+      downPayment: dp,
+      interestRate: rate,
+      customSchedule: customSched
     });
   }
   return out;
@@ -220,7 +316,11 @@ function customerToRow_(c) {
     String(c.saleDate || ""),
     String(c.firstDueDate || ""),
     String(c.createdAt || new Date().toISOString()),
-    String(c.updatedAt || new Date().toISOString())
+    String(c.updatedAt || new Date().toISOString()),
+    (c.marketPrice !== "" && c.marketPrice !== undefined && c.marketPrice !== null) ? Math.round(Number(c.marketPrice) || 0) : "",
+    (c.downPayment !== "" && c.downPayment !== undefined && c.downPayment !== null) ? Math.round(Number(c.downPayment) || 0) : "",
+    (c.interestRate !== "" && c.interestRate !== undefined && c.interestRate !== null) ? Number(c.interestRate) : "",
+    (Array.isArray(c.customSchedule) && c.customSchedule.length > 0) ? JSON.stringify(c.customSchedule) : ""
   ];
 }
 
@@ -308,30 +408,31 @@ function deletePayment_(ss, paymentId) {
 function doGet(e) {
   var params = (e && e.parameter) || {};
   var action = String(params.action || "status");
+  var ss = setupSheets();
 
   if (action === "status" && !params.pin) {
-    return jsonOut({
+    return jsonOut_({
       ok: true,
       service: "Shohag Shop Customer Due Tracker",
-      pinRequired: Boolean(getConfiguredPin_())
+      pinRequired: getConfiguredPins_(ss).length > 0
     });
   }
 
-  if (!isAuthorized_(params.pin)) {
-    return jsonOut({ ok: false, error: "Invalid PIN" });
+  if (!isAuthorized_(params.pin, ss)) {
+    return jsonOut_({ ok: false, error: "Invalid PIN" });
   }
 
-  var ss = setupSheets();
   if (action === "sync") {
-    return jsonOut({
+    return jsonOut_({
       ok: true,
       customers: readCustomers_(ss),
       payments: readPayments_(ss),
+      settings: publicSettings_(readSettings_(ss)),
       serverTime: new Date().toISOString()
     });
   }
 
-  return jsonOut({ ok: true, service: "Shohag Shop Customer Due Tracker" });
+  return jsonOut_({ ok: true, service: "Shohag Shop Customer Due Tracker" });
 }
 
 function doPost(e) {
@@ -339,32 +440,33 @@ function doPost(e) {
   try {
     lock.waitLock(15000);
   } catch (lockErr) {
-    return jsonOut({ ok: false, error: "Server busy, please try again." });
+    return jsonOut_({ ok: false, error: "Server busy, please try again." });
   }
 
   try {
     var raw = (e && e.postData && e.postData.contents) ? e.postData.contents : "{}";
     var body = JSON.parse(raw);
+    var ss = setupSheets();
 
-    if (!isAuthorized_(body.pin)) {
-      return jsonOut({ ok: false, error: "Invalid PIN" });
+    if (!isAuthorized_(body.pin, ss)) {
+      return jsonOut_({ ok: false, error: "Invalid PIN" });
     }
 
-    var ss = setupSheets();
     var action = String(body.action || "sync");
 
     if (action === "sync") {
-      return jsonOut({
+      return jsonOut_({
         ok: true,
         customers: readCustomers_(ss),
         payments: readPayments_(ss),
+        settings: publicSettings_(readSettings_(ss)),
         serverTime: new Date().toISOString()
       });
     }
 
     if (action === "upsertCustomer") {
       var savedCustomer = upsertCustomer_(ss, body.customer);
-      return jsonOut({
+      return jsonOut_({
         ok: true,
         customer: savedCustomer,
         serverTime: new Date().toISOString()
@@ -373,7 +475,7 @@ function doPost(e) {
 
     if (action === "deleteCustomer") {
       deleteCustomer_(ss, body.customerId);
-      return jsonOut({
+      return jsonOut_({
         ok: true,
         customerId: body.customerId,
         serverTime: new Date().toISOString()
@@ -382,7 +484,7 @@ function doPost(e) {
 
     if (action === "addPayment") {
       var savedPayment = addPayment_(ss, body.payment);
-      return jsonOut({
+      return jsonOut_({
         ok: true,
         payment: savedPayment,
         serverTime: new Date().toISOString()
@@ -391,7 +493,7 @@ function doPost(e) {
 
     if (action === "deletePayment") {
       deletePayment_(ss, body.paymentId);
-      return jsonOut({
+      return jsonOut_({
         ok: true,
         paymentId: body.paymentId,
         serverTime: new Date().toISOString()
@@ -407,17 +509,18 @@ function doPost(e) {
       for (var j = 0; j < payments.length; j++) {
         addPayment_(ss, payments[j]);
       }
-      return jsonOut({
+      return jsonOut_({
         ok: true,
         customers: readCustomers_(ss),
         payments: readPayments_(ss),
+        settings: publicSettings_(readSettings_(ss)),
         serverTime: new Date().toISOString()
       });
     }
 
-    return jsonOut({ ok: false, error: "Unknown action: " + action });
+    return jsonOut_({ ok: false, error: "Unknown action: " + action });
   } catch (err) {
-    return jsonOut({ ok: false, error: String(err && err.message ? err.message : err) });
+    return jsonOut_({ ok: false, error: String(err && err.message ? err.message : err) });
   } finally {
     lock.releaseLock();
   }
