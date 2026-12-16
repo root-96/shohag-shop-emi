@@ -1247,7 +1247,7 @@ function createDemoDataset(refToday) {
 // === END PURE DOMAIN FUNCTIONS ===
 
 (function () {
-  var APP_VERSION = "v2.1.0";
+  var APP_VERSION = "v2.2.0";
   var APP_RELEASE_DATE = "17/12/2026";
   var DEFAULT_SHEET_URL = "https://script.google.com/macros/s/AKfycbxaKWKI9L3ZMWthUbEU9442ZjP3uO9zZVFnWTBF93QZ37Y7587YEUFvw95UXDVYU-cSpQ/exec";
   var IS_LOCAL_HOST = (function () {
@@ -1270,7 +1270,12 @@ function createDemoDataset(refToday) {
     SETTINGS: "shohag_due_settings_v1",
     MOBILE_VIEW: "shohag_due_mobile_view",
     THEME: "shohag_due_theme",
-    INSTALL_SEEN: "shohag_due_install_prompt_seen"
+    INSTALL_SEEN: "shohag_due_install_prompt_seen",
+    PIN_VERIFIED_DATE: "shohag_due_pin_verified_date",
+    PIN_EXPIRES_ON: "shohag_due_pin_expires_on",
+    PIN_TIER: "shohag_due_pin_tier",
+    VERIFIED_PIN: "shohag_due_verified_pin",
+    DEMO_APP_PIN: "shohag_due_demo_app_pin"
   };
 
   function safeReadJson(key, fallback) {
@@ -1555,6 +1560,7 @@ function createDemoDataset(refToday) {
         var paymentDialogRef = ref(null);
         var detailDialogRef = ref(null);
         var receiptDialogRef = ref(null);
+        var installDialogRef = ref(null);
         var custNameInputRef = ref(null);
         var custProductInputRef = ref(null);
         var custTotalDueInputRef = ref(null);
@@ -1619,6 +1625,48 @@ function createDemoDataset(refToday) {
         });
         var showPin = ref(false);
         var confirmClearLive = ref(false);
+
+        // Two-tier PIN Security (App_PIN daily / Master_PIN 1-month)
+        function safeReadStr(key) {
+          try { return localStorage.getItem(key) || ""; } catch (e) { return ""; }
+        }
+        function safeWriteStr(key, val) {
+          try {
+            if (val) localStorage.setItem(key, String(val));
+            else localStorage.removeItem(key);
+          } catch (e) {}
+        }
+
+        var pinVerifiedDate = ref(safeReadStr(STORAGE_KEYS.PIN_VERIFIED_DATE));
+        var pinExpiresOn = ref(safeReadStr(STORAGE_KEYS.PIN_EXPIRES_ON));
+        var pinTier = ref(safeReadStr(STORAGE_KEYS.PIN_TIER));
+        var verifiedPin = ref(safeReadStr(STORAGE_KEYS.VERIFIED_PIN));
+        if (!pinExpiresOn.value && pinVerifiedDate.value === today.value && verifiedPin.value) {
+          pinExpiresOn.value = pinVerifiedDate.value;
+          pinTier.value = "daily";
+          safeWriteStr(STORAGE_KEYS.PIN_EXPIRES_ON, pinExpiresOn.value);
+          safeWriteStr(STORAGE_KEYS.PIN_TIER, "daily");
+        }
+
+        var pinInput = ref("");
+        var pinError = ref("");
+        var pinChecking = ref(false);
+        var showLoginPin = ref(false);
+        var newAppPin = ref("");
+        var pinSaving = ref(false);
+        var loadingLive = ref(false);
+
+        var isUnlocked = computed(function () {
+          return Boolean(verifiedPin.value) && Boolean(pinExpiresOn.value) && today.value <= pinExpiresOn.value;
+        });
+
+        var pinStatusText = computed(function () {
+          if (!isUnlocked.value) return "Locked";
+          if (pinTier.value === "master") {
+            return "Master PIN · unlocked until " + formatShortDate(pinExpiresOn.value);
+          }
+          return "Daily PIN · unlocked for today";
+        });
 
         // Computed Ledgers & Metrics
         var ledgers = computed(function () {
@@ -1921,7 +1969,8 @@ function createDemoDataset(refToday) {
             customerDialogRef: customerDialogRef.value,
             paymentDialogRef: paymentDialogRef.value,
             detailDialogRef: detailDialogRef.value,
-            receiptDialogRef: receiptDialogRef.value
+            receiptDialogRef: receiptDialogRef.value,
+            installDialogRef: installDialogRef.value
           };
           var dlg = map[refName];
           if (dlg && dlg.open) {
@@ -2454,10 +2503,13 @@ function createDemoDataset(refToday) {
         }
 
         // Google Sheets Sync Engine (Active ONLY in Live Sync mode)
-        async function callAppsScript(payload) {
+        async function callAppsScript(payload, pinOverride) {
           var url = settings.sheetUrl.trim();
           if (!url) throw new Error("Google Sheets URL not configured");
-          var body = Object.assign({}, payload, { pin: settings.sheetPin || "" });
+          var pinToSend = (pinOverride !== undefined && pinOverride !== null)
+            ? pinOverride
+            : (verifiedPin.value || settings.sheetPin || "");
+          var body = Object.assign({}, payload, { pin: pinToSend });
           var res = await fetch(url, {
             method: "POST",
             mode: "cors",
@@ -2468,9 +2520,151 @@ function createDemoDataset(refToday) {
           if (!res.ok) throw new Error("HTTP " + res.status);
           var data = await res.json();
           if (!data || !data.ok) {
-            throw new Error((data && data.error) || "Apps Script returned an error");
+            var msg = (data && data.error) || "Apps Script returned an error";
+            if (msg.toLowerCase().includes("invalid pin")) {
+              pinVerifiedDate.value = "";
+              pinExpiresOn.value = "";
+              pinTier.value = "";
+              verifiedPin.value = "";
+              safeWriteStr(STORAGE_KEYS.PIN_VERIFIED_DATE, "");
+              safeWriteStr(STORAGE_KEYS.PIN_EXPIRES_ON, "");
+              safeWriteStr(STORAGE_KEYS.PIN_TIER, "");
+              safeWriteStr(STORAGE_KEYS.VERIFIED_PIN, "");
+            }
+            throw new Error(msg);
           }
           return data;
+        }
+
+        function applyPinUnlock(code, auth) {
+          var isMaster = Boolean(auth && auth.pinType === "master");
+          var expires = isMaster ? addMonthsIso(today.value, 1) : today.value;
+          pinExpiresOn.value = expires;
+          pinTier.value = isMaster ? "master" : "daily";
+          pinVerifiedDate.value = today.value;
+          verifiedPin.value = code;
+          settings.sheetPin = code;
+          settingsDraft.sheetPin = code;
+          safeWriteStr(STORAGE_KEYS.PIN_VERIFIED_DATE, pinVerifiedDate.value);
+          safeWriteStr(STORAGE_KEYS.PIN_EXPIRES_ON, expires);
+          safeWriteStr(STORAGE_KEYS.PIN_TIER, pinTier.value);
+          safeWriteStr(STORAGE_KEYS.VERIFIED_PIN, code);
+          safeWriteJson(STORAGE_KEYS.SETTINGS, {
+            shopName: settings.shopName,
+            defaultLmonthPct: settings.defaultLmonthPct,
+            sheetUrl: settings.sheetUrl,
+            sheetPin: settings.sheetPin
+          });
+          return { isMaster: isMaster, expires: expires };
+        }
+
+        async function unlockWithPin() {
+          var code = String(pinInput.value || "").trim();
+          if (!code) {
+            pinError.value = "Enter PIN";
+            return;
+          }
+          pinError.value = "";
+          pinChecking.value = true;
+          try {
+            var auth = { pinType: "daily", unlockDays: 1 };
+            if (appMode.value === "live" || !IS_LOCAL_HOST) {
+              if (!settings.sheetUrl) throw new Error("Google Sheets URL not configured");
+              var data = await callAppsScript({ action: "sync" }, code);
+              if (Array.isArray(data.customers)) liveCustomers.value = data.customers;
+              if (Array.isArray(data.payments)) livePayments.value = data.payments;
+              applyRemoteSettings(data);
+              if (data.auth) auth = data.auth;
+            } else {
+              var expectedDaily = safeReadStr(STORAGE_KEYS.DEMO_APP_PIN) || "1234";
+              var expectedMaster = "9999";
+              if (code === expectedMaster) {
+                auth = { pinType: "master", unlockDays: 30 };
+              } else if (code === expectedDaily) {
+                auth = { pinType: "daily", unlockDays: 1 };
+              } else {
+                throw new Error("Invalid PIN. Please enter the correct PIN.");
+              }
+            }
+            var result = applyPinUnlock(code, auth);
+            pinInput.value = "";
+            showLoginPin.value = false;
+            showToast(result.isMaster ? "Unlocked for 1 month (Master PIN)" : "Unlocked for today", "success");
+            nextTick(function () {
+              checkUrlHashImport();
+              maybeShowFirstTimeInstallPopup(800);
+            });
+          } catch (err) {
+            pinError.value = String(err && err.message ? err.message : "Invalid PIN");
+          } finally {
+            pinChecking.value = false;
+          }
+        }
+
+        function lockNow() {
+          pinVerifiedDate.value = "";
+          pinExpiresOn.value = "";
+          pinTier.value = "";
+          verifiedPin.value = "";
+          settings.sheetPin = "";
+          settingsDraft.sheetPin = "";
+          pinInput.value = "";
+          pinError.value = "";
+          showLoginPin.value = false;
+          safeWriteStr(STORAGE_KEYS.PIN_VERIFIED_DATE, "");
+          safeWriteStr(STORAGE_KEYS.PIN_EXPIRES_ON, "");
+          safeWriteStr(STORAGE_KEYS.PIN_TIER, "");
+          safeWriteStr(STORAGE_KEYS.VERIFIED_PIN, "");
+          safeWriteJson(STORAGE_KEYS.SETTINGS, {
+            shopName: settings.shopName,
+            defaultLmonthPct: settings.defaultLmonthPct,
+            sheetUrl: settings.sheetUrl,
+            sheetPin: ""
+          });
+          ["detailDialogRef", "customerDialogRef", "paymentDialogRef", "receiptDialogRef", "installDialogRef"].forEach(closeDialog);
+          if (appMode.value === "live" || !IS_LOCAL_HOST) {
+            liveCustomers.value = [];
+            livePayments.value = [];
+          }
+        }
+
+        async function updateAppPin() {
+          var pinStr = String(newAppPin.value || "").trim();
+          if (!/^\d{4,8}$/.test(pinStr)) {
+            showToast("Enter a 4 to 8 digit PIN", "warning");
+            return;
+          }
+          pinSaving.value = true;
+          try {
+            if (appMode.value === "live" && settings.sheetUrl) {
+              var data = await callAppsScript({ action: "saveSettings", appPin: pinStr });
+              applyRemoteSettings(data);
+            } else {
+              safeWriteStr(STORAGE_KEYS.DEMO_APP_PIN, pinStr);
+            }
+            if (pinTier.value !== "master") {
+              verifiedPin.value = pinStr;
+              settings.sheetPin = pinStr;
+              settingsDraft.sheetPin = pinStr;
+              pinVerifiedDate.value = today.value;
+              pinExpiresOn.value = today.value;
+              safeWriteStr(STORAGE_KEYS.PIN_VERIFIED_DATE, pinVerifiedDate.value);
+              safeWriteStr(STORAGE_KEYS.PIN_EXPIRES_ON, pinExpiresOn.value);
+              safeWriteStr(STORAGE_KEYS.VERIFIED_PIN, pinStr);
+              safeWriteJson(STORAGE_KEYS.SETTINGS, {
+                shopName: settings.shopName,
+                defaultLmonthPct: settings.defaultLmonthPct,
+                sheetUrl: settings.sheetUrl,
+                sheetPin: pinStr
+              });
+            }
+            newAppPin.value = "";
+            showToast("Daily App PIN updated", "success");
+          } catch (err) {
+            showToast("Failed to update PIN: " + (err && err.message ? err.message : err), "error");
+          } finally {
+            pinSaving.value = false;
+          }
         }
 
         function enqueueSyncOp(action, payload) {
@@ -2581,9 +2775,29 @@ function createDemoDataset(refToday) {
         async function connectAndSyncSheet() {
           persistSettingsFromDraft();
           appMode.value = "live";
-          await syncNow(true);
-          if (!syncState.lastError) {
+          var pinToTry = String(settingsDraft.sheetPin || verifiedPin.value || "").trim();
+          if (pinToTry) {
+            syncState.syncing = true;
+            syncState.lastError = "";
+            try {
+              var data = await callAppsScript({ action: "sync" }, pinToTry);
+              if (Array.isArray(data.customers)) liveCustomers.value = data.customers;
+              if (Array.isArray(data.payments)) livePayments.value = data.payments;
+              applyRemoteSettings(data);
+              applyPinUnlock(pinToTry, data.auth);
+              syncState.lastSyncedAt = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+              closeDialog("syncDialogRef");
+              showToast("Synced with Google Sheets", "success");
+            } catch (err) {
+              syncState.lastError = String(err && err.message ? err.message : err);
+              showToast("Sync failed: " + syncState.lastError, "error");
+            } finally {
+              syncState.syncing = false;
+            }
+          } else {
+            lockNow();
             closeDialog("syncDialogRef");
+            showToast("Sheet connected — unlock with PIN", "info");
           }
         }
 
@@ -2686,20 +2900,67 @@ function createDemoDataset(refToday) {
         }
 
         // PWA Install
+        var isIosBrowser = (function () {
+          try {
+            return /iphone|ipad|ipod/i.test(String(navigator.userAgent || "")) && !window.MSStream;
+          } catch (e) {
+            return false;
+          }
+        })();
+
+        function isRunningStandalone() {
+          try {
+            return Boolean(
+              (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) ||
+              window.navigator.standalone === true
+            );
+          } catch (e) {
+            return false;
+          }
+        }
+
+        function hasSeenInstallPrompt() {
+          try {
+            return Boolean(localStorage.getItem(STORAGE_KEYS.INSTALL_SEEN));
+          } catch (e) {
+            return false;
+          }
+        }
+
+        function markInstallPromptSeen() {
+          try {
+            localStorage.setItem(STORAGE_KEYS.INSTALL_SEEN, "1");
+          } catch (e) {}
+        }
+
+        function maybeShowFirstTimeInstallPopup(delayMs) {
+          if (!isUnlocked.value || isRunningStandalone() || hasSeenInstallPrompt()) return;
+          setTimeout(function () {
+            if (!isUnlocked.value || isRunningStandalone() || hasSeenInstallPrompt()) return;
+            var dlg = installDialogRef.value;
+            if (!dlg || dlg.open) return;
+            if (document.querySelector("dialog[open]")) return;
+            dlg.showModal();
+            showInstallBanner.value = true;
+          }, delayMs || 600);
+        }
+
         async function triggerInstall() {
           var promptEvent = window.__deferredInstallPrompt;
+          closeDialog("installDialogRef");
           if (!promptEvent) return;
           promptEvent.prompt();
           await promptEvent.userChoice;
           window.__deferredInstallPrompt = null;
           canInstall.value = false;
           showInstallBanner.value = false;
-          try { localStorage.setItem(STORAGE_KEYS.INSTALL_SEEN, "1"); } catch (e) {}
+          markInstallPromptSeen();
         }
 
         function dismissInstallBanner() {
           showInstallBanner.value = false;
-          try { localStorage.setItem(STORAGE_KEYS.INSTALL_SEEN, "1"); } catch (e) {}
+          markInstallPromptSeen();
+          closeDialog("installDialogRef");
         }
 
         function checkUrlHashImport() {
@@ -2741,36 +3002,41 @@ function createDemoDataset(refToday) {
             e.preventDefault();
             window.__deferredInstallPrompt = e;
             canInstall.value = true;
+            maybeShowFirstTimeInstallPopup(600);
           });
 
           window.addEventListener("appinstalled", function () {
             canInstall.value = false;
             showInstallBanner.value = false;
             window.__deferredInstallPrompt = null;
+            markInstallPromptSeen();
+            closeDialog("installDialogRef");
           });
 
-          if (window.__deferredInstallPrompt) {
-            try {
-              if (!localStorage.getItem(STORAGE_KEYS.INSTALL_SEEN)) {
-                showInstallBanner.value = true;
-              }
-            } catch (e) {}
+          if (isUnlocked.value) {
+            if (window.__deferredInstallPrompt) {
+              maybeShowFirstTimeInstallPopup(600);
+            } else if (isIosBrowser && !isRunningStandalone()) {
+              maybeShowFirstTimeInstallPopup(1200);
+            }
           }
 
           window.addEventListener("online", function () {
             isOnline.value = true;
-            if (appMode.value === "live" && settings.sheetUrl) syncNow(false);
+            if (isUnlocked.value && appMode.value === "live" && settings.sheetUrl) syncNow(false);
           });
           window.addEventListener("offline", function () {
             isOnline.value = false;
           });
 
-          if (appMode.value === "live" && settings.sheetUrl && isOnline.value) {
+          if (isUnlocked.value && appMode.value === "live" && settings.sheetUrl && isOnline.value) {
             syncNow(false);
           }
 
-          window.addEventListener("hashchange", checkUrlHashImport);
-          checkUrlHashImport();
+          window.addEventListener("hashchange", function () {
+            if (isUnlocked.value) checkUrlHashImport();
+          });
+          if (isUnlocked.value) checkUrlHashImport();
         });
 
         return {
@@ -2785,6 +3051,18 @@ function createDemoDataset(refToday) {
           settings: settings,
           settingsDraft: settingsDraft,
           showPin: showPin,
+          pinInput: pinInput,
+          pinError: pinError,
+          pinChecking: pinChecking,
+          showLoginPin: showLoginPin,
+          newAppPin: newAppPin,
+          pinSaving: pinSaving,
+          loadingLive: loadingLive,
+          isUnlocked: isUnlocked,
+          pinStatusText: pinStatusText,
+          unlockWithPin: unlockWithPin,
+          lockNow: lockNow,
+          updateAppPin: updateAppPin,
           tabs: tabs,
           activeTab: activeTab,
           onTabKeydown: onTabKeydown,
@@ -2820,6 +3098,7 @@ function createDemoDataset(refToday) {
           syncState: syncState,
           canInstall: canInstall,
           showInstallBanner: showInstallBanner,
+          isIosBrowser: isIosBrowser,
           toastElRef: toastElRef,
           toast: toast,
           themeMode: themeMode,
@@ -2833,6 +3112,7 @@ function createDemoDataset(refToday) {
           paymentDialogRef: paymentDialogRef,
           detailDialogRef: detailDialogRef,
           receiptDialogRef: receiptDialogRef,
+          installDialogRef: installDialogRef,
           custNameInputRef: custNameInputRef,
           custProductInputRef: custProductInputRef,
           custTotalDueInputRef: custTotalDueInputRef,

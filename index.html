@@ -46,7 +46,7 @@
     crossorigin="anonymous"
     referrerpolicy="no-referrer"
   >
-  <link href="./styles.css?v=2.1.0" rel="stylesheet">
+  <link href="./styles.css?v=2.2.0" rel="stylesheet">
   <script
     src="https://unpkg.com/vue@3.5.47/dist/vue.global.prod.js"
     integrity="sha384-W2ojk88ZUPvbiuvpgICaVwPJaPCQ75znd7mMIK7bXKpHI77z7qd+ExTAvIcuXJug"
@@ -55,10 +55,82 @@
     fetchpriority="high"
     defer
   ></script>
-  <script src="./app.js?v=2.1.0" defer></script>
+  <script src="./app.js?v=2.2.0" defer></script>
 </head>
 <body>
   <div id="app" v-cloak>
+    <!-- Two-Tier PIN Lock Screen -->
+    <main v-if="!isUnlocked" class="pin-gate d-flex align-items-center justify-content-center min-vh-100 p-3">
+      <div class="ledger-card p-4 w-100" style="max-width: 360px;">
+        <div class="text-center mb-3">
+          <span class="pin-badge mb-2" aria-hidden="true"><i class="bi bi-lock-fill fs-4"></i></span>
+          <h1 class="h5 fw-bold mb-1">{{ settings.shopName || 'Shohag Shop' }}</h1>
+          <p id="pinLoginHint" class="small mb-0" style="color: var(--ink-muted);">Enter PIN to unlock (daily or master)</p>
+        </div>
+
+        <form @submit.prevent="unlockWithPin">
+          <label for="pinLoginInput" class="visually-hidden">PIN</label>
+          <div class="input-group input-group-lg mb-2">
+            <input
+              id="pinLoginInput"
+              name="pin"
+              :type="showLoginPin ? 'text' : 'password'"
+              inputmode="numeric"
+              maxlength="8"
+              autocomplete="current-password"
+              enterkeyhint="go"
+              spellcheck="false"
+              autocapitalize="none"
+              required
+              :aria-invalid="pinError ? 'true' : null"
+              :aria-describedby="pinError ? 'pinLoginErr' : 'pinLoginHint'"
+              class="form-control text-center tabular fw-bold pin-input"
+              v-model.trim="pinInput"
+              placeholder="••••"
+              autofocus
+            >
+            <button
+              type="button"
+              class="btn btn-outline-secondary"
+              :aria-pressed="showLoginPin"
+              :aria-label="showLoginPin ? 'Hide PIN' : 'Show PIN'"
+              @click="showLoginPin = !showLoginPin"
+            >
+              <i class="bi" :class="showLoginPin ? 'bi-eye-slash' : 'bi-eye'" aria-hidden="true"></i>
+            </button>
+          </div>
+          <div v-if="pinError" id="pinLoginErr" role="alert" aria-live="assertive" class="alert alert-danger py-2 small text-center mb-2">{{ pinError }}</div>
+          <button type="submit" class="btn btn-accent btn-lg w-100 fw-semibold" :disabled="pinChecking">
+            <i class="bi me-2" :class="pinChecking ? 'bi-arrow-repeat spin-icon' : 'bi-unlock-fill'" aria-hidden="true"></i>
+            {{ pinChecking ? 'Verifying...' : 'Unlock' }}
+          </button>
+        </form>
+
+        <div v-if="isLocalDev && appMode === 'demo'" class="small text-center mt-2" style="color: var(--ink-muted);">
+          Test Data PIN: 1234 (daily) · 9999 (1 month)
+        </div>
+
+        <div class="d-flex justify-content-between align-items-center mt-3 pt-2 border-top small" style="color: var(--ink-muted);">
+          <span><i class="bi bi-shield-lock me-1" aria-hidden="true"></i>{{ modeLabel }}</span>
+          <div class="d-flex align-items-center gap-2">
+            <button
+              type="button"
+              class="btn btn-sm btn-outline-secondary py-0 px-2"
+              @click="toggleTheme"
+              :aria-label="resolvedTheme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'"
+              :title="resolvedTheme === 'dark' ? 'Light mode' : 'Dark mode'"
+            >
+              <i class="bi" :class="resolvedTheme === 'dark' ? 'bi-sun-fill text-warning' : 'bi-moon-fill'" aria-hidden="true"></i>
+            </button>
+            <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none" @click="openSyncDialog">
+              {{ isLocalDev ? 'Mode & Sync' : 'Google Sheet Sync' }}
+            </button>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <template v-else>
     <!-- Top Bar -->
     <header class="topbar py-2">
       <div class="container-lg d-flex align-items-center justify-content-between gap-2">
@@ -107,6 +179,16 @@
           >
             <i class="bi bi-arrow-repeat" :class="{ 'spin-icon': syncState.syncing }" aria-hidden="true"></i>
             <span v-if="liveQueue.length" class="tabular fw-bold">{{ liveQueue.length }}</span>
+          </button>
+
+          <button
+            type="button"
+            class="btn btn-sm btn-outline-secondary"
+            @click="lockNow"
+            aria-label="Lock app"
+            title="Lock app"
+          >
+            <i class="bi bi-lock" aria-hidden="true"></i>
           </button>
         </div>
       </div>
@@ -1276,6 +1358,49 @@
               </div>
             </div>
           </div>
+
+          <div class="col-12">
+            <div class="ledger-card p-3">
+              <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                <h2 class="h6 fw-bold mb-0"><i class="bi bi-key me-2" aria-hidden="true"></i>Security &amp; Daily PIN (App_PIN)</h2>
+                <div class="d-flex align-items-center gap-2">
+                  <span class="badge badge-subtle border tabular">{{ pinStatusText }}</span>
+                  <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" @click="lockNow">
+                    <i class="bi bi-lock me-1" aria-hidden="true"></i>Lock now
+                  </button>
+                </div>
+              </div>
+              <form class="row g-2 align-items-center" @submit.prevent="updateAppPin">
+                <div class="col-7 col-sm-4 col-md-3">
+                  <label for="newAppPinInput" class="visually-hidden">New Daily PIN</label>
+                  <input
+                    id="newAppPinInput"
+                    name="new-pin"
+                    type="password"
+                    inputmode="numeric"
+                    maxlength="8"
+                    pattern="\d{4,8}"
+                    autocomplete="new-password"
+                    enterkeyhint="done"
+                    spellcheck="false"
+                    autocapitalize="none"
+                    class="form-control form-control-sm tabular"
+                    v-model.trim="newAppPin"
+                    placeholder="New 4-8 digit PIN"
+                    required
+                  >
+                </div>
+                <div class="col-5 col-sm-3 col-md-2">
+                  <button type="submit" class="btn btn-sm btn-outline-secondary w-100" :disabled="pinSaving">
+                    {{ pinSaving ? 'Saving...' : 'Update PIN' }}
+                  </button>
+                </div>
+                <div class="col-12 col-sm-5 col-md-7 small" style="color: var(--ink-muted);">
+                  Daily <code>App_PIN</code> unlocks once per day and is saved in the Sheet's <code>Settings</code> tab; <code>Master_PIN</code> unlocks for 1 month.
+                </div>
+              </form>
+            </div>
+          </div>
         </div>
       </section>
     </main>
@@ -1286,6 +1411,7 @@
         <i class="bi bi-person-plus me-1" aria-hidden="true"></i>Add customer
       </button>
     </div>
+    </template>
 
     <!-- Native [popover="manual"] Toast -->
     <div ref="toastElRef" popover="manual" role="status" aria-live="polite" class="app-toast" :class="['toast-' + toast.type, { 'toast-open': toast.visible }]">
@@ -2122,6 +2248,58 @@
         <button type="button" class="btn btn-accent flex-grow-1" @click="printReceipt">
           <i class="bi bi-printer me-1"></i>Print
         </button>
+      </div>
+    </dialog>
+
+    <!-- DIALOG 6: First-Time PWA Install Popup -->
+    <dialog id="installDialog" ref="installDialogRef" class="native-dialog install-dialog" closedby="any" aria-labelledby="installDialogTitle" @close="dismissInstallBanner">
+      <div class="dialog-header p-3 border-bottom d-flex align-items-center justify-content-between gap-2">
+        <div class="d-flex align-items-center gap-2 min-w-0">
+          <img src="icon-192.png" alt="Shohag Shop app icon" class="install-app-icon" width="42" height="42">
+          <div class="min-w-0">
+            <h2 id="installDialogTitle" class="h6 mb-0 fw-bold text-truncate">
+              Install {{ settings.shopName || 'Shohag Shop' }}
+            </h2>
+            <div class="small text-truncate" style="color: var(--ink-muted);">Fast home-screen app · works offline</div>
+          </div>
+        </div>
+        <button type="button" class="btn-close" @click="dismissInstallBanner" aria-label="Close"></button>
+      </div>
+
+      <div class="dialog-body">
+        <ul class="install-perks">
+          <li class="d-flex align-items-center gap-2">
+            <i class="bi bi-lightning-charge-fill" style="color: var(--accent-brand);" aria-hidden="true"></i>
+            <span>Open in 1 tap right from your home screen or desktop</span>
+          </li>
+          <li class="d-flex align-items-center gap-2">
+            <i class="bi bi-wifi-off" style="color: var(--accent-brand);" aria-hidden="true"></i>
+            <span>Check customer dues, receipts &amp; stats even offline</span>
+          </li>
+          <li class="d-flex align-items-center gap-2">
+            <i class="bi bi-cloud-check-fill" style="color: var(--profit-ink);" aria-hidden="true"></i>
+            <span>Auto-syncs payments with your Google Sheet</span>
+          </li>
+        </ul>
+
+        <div v-if="canInstall" class="d-flex flex-wrap gap-2">
+          <button type="button" class="btn btn-accent flex-grow-1 fw-semibold" @click="triggerInstall">
+            <i class="bi bi-download me-1" aria-hidden="true"></i>Install App
+          </button>
+          <button type="button" class="btn btn-outline-secondary" @click="dismissInstallBanner">
+            Not now
+          </button>
+        </div>
+
+        <div v-else-if="isIosBrowser" class="d-flex flex-column gap-2">
+          <div class="p-2 rounded-3 small" style="background: var(--surface-subtle); border: 1px solid var(--line);">
+            <div>1. Tap the <strong>Share</strong> icon <i class="bi bi-box-arrow-up mx-1" aria-hidden="true"></i> in Safari.</div>
+            <div class="mt-1">2. Choose <strong>Add to Home Screen</strong>.</div>
+          </div>
+          <button type="button" class="btn btn-accent w-100 fw-semibold" @click="dismissInstallBanner">
+            Got it
+          </button>
+        </div>
       </div>
     </dialog>
   </div>

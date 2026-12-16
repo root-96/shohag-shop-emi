@@ -72,40 +72,102 @@ function readSettings_(ss) {
   return out;
 }
 
-function publicSettings_(settingsMap) {
+function publicSettings_(settingsMap, pins) {
   var s = settingsMap || {};
+  var p = pins || {};
   return {
     shopName: s.Shop_Name || "Shohag Shop",
     currency: s.Currency || "৳",
-    timezone: s.Timezone || "Asia/Dhaka"
+    timezone: s.Timezone || "Asia/Dhaka",
+    pinRequired: Boolean(p.appPin || p.masterPin)
   };
 }
 
-function getConfiguredPins_(ss) {
-  var pins = [];
+function getSheetPins_(ss) {
+  var appPin = "";
+  var masterPin = "";
   var s = readSettings_(ss);
-  if (s.App_PIN) pins.push(String(s.App_PIN).trim());
-  if (s.Master_PIN) pins.push(String(s.Master_PIN).trim());
-  try {
-    var prop = PropertiesService.getScriptProperties().getProperty("SHOP_PIN");
-    if (prop !== null && prop !== undefined && String(prop).trim() !== "") {
-      pins.push(String(prop).trim());
-    }
-  } catch (e) {}
-  if (String(DEFAULT_PIN || "").trim() !== "") {
-    pins.push(String(DEFAULT_PIN || "").trim());
+  var keys = Object.keys(s);
+  for (var i = 0; i < keys.length; i++) {
+    var lower = String(keys[i]).toLowerCase();
+    var val = String(s[keys[i]] || "").trim();
+    if (!val) continue;
+    if (lower === "app_pin" && !appPin) appPin = val;
+    if (lower === "master_pin" && !masterPin) masterPin = val;
   }
-  return pins;
+  try {
+    var props = PropertiesService.getScriptProperties();
+    if (!appPin) appPin = String(props.getProperty("APP_PIN") || props.getProperty("SHOP_PIN") || "").trim();
+    if (!masterPin) masterPin = String(props.getProperty("MASTER_PIN") || "").trim();
+  } catch (e) {}
+  if (!appPin && String(DEFAULT_PIN || "").trim() !== "") {
+    appPin = String(DEFAULT_PIN || "").trim();
+  }
+  return { appPin: appPin, masterPin: masterPin };
 }
 
-function isAuthorized_(pin, ss) {
-  var pins = getConfiguredPins_(ss);
-  if (pins.length === 0) return true;
-  var candidate = String(pin || "").trim();
-  for (var i = 0; i < pins.length; i++) {
-    if (candidate === pins[i]) return true;
+function checkPin_(ss, providedPin) {
+  var pins = getSheetPins_(ss);
+  var pinStr = String(providedPin || "").trim();
+  if (!pins.appPin && !pins.masterPin) {
+    return { pinType: "none", unlockDays: 1 };
   }
-  return false;
+  if (pins.masterPin && pinStr === pins.masterPin) {
+    return { pinType: "master", unlockDays: 30 };
+  }
+  if (pins.appPin && pinStr === pins.appPin) {
+    return { pinType: "daily", unlockDays: 1 };
+  }
+  throw new Error("Invalid PIN. Please enter the correct PIN.");
+}
+
+function saveSettings_(ss, payload) {
+  var sheet = ss.getSheetByName(SETTINGS_SHEET);
+  if (!sheet) {
+    sheet = ss.insertSheet(SETTINGS_SHEET);
+  }
+  var keyRowMap = {};
+  var lastRow = sheet.getLastRow();
+  if (lastRow >= 2) {
+    var keys = sheet.getRange(2, 1, lastRow - 1, 1).getValues();
+    for (var i = 0; i < keys.length; i++) {
+      var k = String(keys[i][0] || "").trim().toLowerCase();
+      if (k) keyRowMap[k] = i + 2;
+    }
+  }
+
+  function upsertSettingRow(configKey, configValue, asText) {
+    var lower = String(configKey).toLowerCase();
+    var targetRow = keyRowMap[lower];
+    if (targetRow) {
+      var cell = sheet.getRange(targetRow, 2);
+      if (asText) cell.setNumberFormat("@");
+      cell.setValue(configValue);
+    } else {
+      sheet.appendRow([configKey, configValue]);
+      var appendedRow = sheet.getLastRow();
+      keyRowMap[lower] = appendedRow;
+      if (asText) sheet.getRange(appendedRow, 2).setNumberFormat("@");
+    }
+  }
+
+  if (payload && payload.appPin !== undefined && payload.appPin !== null) {
+    var pinStr = String(payload.appPin).trim();
+    if (!/^\d{4,8}$/.test(pinStr)) {
+      throw new Error("App PIN must be 4 to 8 digits.");
+    }
+    upsertSettingRow("App_PIN", pinStr, true);
+  }
+
+  if (payload && payload.shopName !== undefined && payload.shopName !== null) {
+    var nameStr = String(payload.shopName).trim();
+    if (nameStr) {
+      upsertSettingRow("Shop_Name", nameStr, false);
+    }
+  }
+
+  SpreadsheetApp.flush();
+  return publicSettings_(readSettings_(ss), getSheetPins_(ss));
 }
 
 function jsonOut_(obj) {
@@ -407,31 +469,9 @@ function deletePayment_(ss, paymentId) {
 
 function doGet(e) {
   var params = (e && e.parameter) || {};
-  var action = String(params.action || "status");
-  var ss = setupSheets();
-
-  if (action === "status" && !params.pin) {
-    return jsonOut_({
-      ok: true,
-      service: "Shohag Shop Customer Due Tracker",
-      pinRequired: getConfiguredPins_(ss).length > 0
-    });
+  if (params.action) {
+    return jsonOut_({ ok: false, error: "GET API requests are disabled. Use POST." });
   }
-
-  if (!isAuthorized_(params.pin, ss)) {
-    return jsonOut_({ ok: false, error: "Invalid PIN" });
-  }
-
-  if (action === "sync") {
-    return jsonOut_({
-      ok: true,
-      customers: readCustomers_(ss),
-      payments: readPayments_(ss),
-      settings: publicSettings_(readSettings_(ss)),
-      serverTime: new Date().toISOString()
-    });
-  }
-
   return jsonOut_({ ok: true, service: "Shohag Shop Customer Due Tracker" });
 }
 
@@ -447,19 +487,31 @@ function doPost(e) {
     var raw = (e && e.postData && e.postData.contents) ? e.postData.contents : "{}";
     var body = JSON.parse(raw);
     var ss = setupSheets();
-
-    if (!isAuthorized_(body.pin, ss)) {
-      return jsonOut_({ ok: false, error: "Invalid PIN" });
-    }
-
+    var auth = checkPin_(ss, body.pin);
     var action = String(body.action || "sync");
 
+    if (action === "verifyPin") {
+      return jsonOut_({ ok: true, verified: true, auth: auth });
+    }
+
     if (action === "sync") {
+      var pins = getSheetPins_(ss);
       return jsonOut_({
         ok: true,
+        auth: auth,
         customers: readCustomers_(ss),
         payments: readPayments_(ss),
-        settings: publicSettings_(readSettings_(ss)),
+        settings: publicSettings_(readSettings_(ss), pins),
+        serverTime: new Date().toISOString()
+      });
+    }
+
+    if (action === "saveSettings") {
+      var updatedSettings = saveSettings_(ss, body);
+      return jsonOut_({
+        ok: true,
+        auth: auth,
+        settings: updatedSettings,
         serverTime: new Date().toISOString()
       });
     }
@@ -509,11 +561,13 @@ function doPost(e) {
       for (var j = 0; j < payments.length; j++) {
         addPayment_(ss, payments[j]);
       }
+      var bulkPins = getSheetPins_(ss);
       return jsonOut_({
         ok: true,
+        auth: auth,
         customers: readCustomers_(ss),
         payments: readPayments_(ss),
-        settings: publicSettings_(readSettings_(ss)),
+        settings: publicSettings_(readSettings_(ss), bulkPins),
         serverTime: new Date().toISOString()
       });
     }
