@@ -1247,7 +1247,7 @@ function createDemoDataset(refToday) {
 // === END PURE DOMAIN FUNCTIONS ===
 
 (function () {
-  var APP_VERSION = "v2.2.0";
+  var APP_VERSION = "v2.2.1";
   var APP_RELEASE_DATE = "17/12/2026";
   var DEFAULT_SHEET_URL = "https://script.google.com/macros/s/AKfycbxaKWKI9L3ZMWthUbEU9442ZjP3uO9zZVFnWTBF93QZ37Y7587YEUFvw95UXDVYU-cSpQ/exec";
   var IS_LOCAL_HOST = (function () {
@@ -1365,56 +1365,59 @@ function createDemoDataset(refToday) {
         })();
         var appMode = ref(initialMode);
 
-        // Migrate v1 local data into live storage if live storage is empty & v1 exists
-        var legacyCustomers = safeReadJson("shohag_due_customers_v1", null);
-        var legacyPayments = safeReadJson("shohag_due_payments_v1", null);
-        if (legacyCustomers && !safeReadJson(STORAGE_KEYS.LIVE_CUSTOMERS, null)) {
-          safeWriteJson(STORAGE_KEYS.LIVE_CUSTOMERS, legacyCustomers);
-          safeWriteJson(STORAGE_KEYS.LIVE_PAYMENTS, legacyPayments || []);
-        }
-
-        // Seed demo storage on first launch if empty
-        var demoCustomers = ref(safeReadJson(STORAGE_KEYS.DEMO_CUSTOMERS, null));
-        var demoPayments = ref(safeReadJson(STORAGE_KEYS.DEMO_PAYMENTS, null));
-        if (!Array.isArray(demoCustomers.value) || demoCustomers.value.length === 0) {
-          var seed = createDemoDataset(today.value);
-          demoCustomers.value = seed.customers;
-          demoPayments.value = seed.payments;
-          safeWriteJson(STORAGE_KEYS.DEMO_CUSTOMERS, seed.customers);
-          safeWriteJson(STORAGE_KEYS.DEMO_PAYMENTS, seed.payments);
-        } else {
-          // Backfill newly added demo reference fields onto cached demo customers
-          var demoRefMap = {};
-          createDemoDataset(today.value).customers.forEach(function (dc) { demoRefMap[dc.id] = dc; });
-          var demoUpdated = false;
-          demoCustomers.value.forEach(function (c) {
-            var refCust = demoRefMap[c.id];
-            if (!refCust) return;
-            ["marketPrice", "downPayment", "interestRate"].forEach(function (field) {
-              if ((c[field] === undefined || c[field] === null || c[field] === "") && refCust[field] !== undefined && refCust[field] !== "") {
-                c[field] = refCust[field];
-                demoUpdated = true;
-              }
-            });
-          });
-          if (demoUpdated) {
-            safeWriteJson(STORAGE_KEYS.DEMO_CUSTOMERS, demoCustomers.value);
+        // Scrub any cached live data so live records always come from Google Sheets only
+        try {
+          localStorage.removeItem(STORAGE_KEYS.LIVE_CUSTOMERS);
+          localStorage.removeItem(STORAGE_KEYS.LIVE_PAYMENTS);
+          localStorage.removeItem(STORAGE_KEYS.LIVE_QUEUE);
+          localStorage.removeItem("shohag_due_customers_v1");
+          localStorage.removeItem("shohag_due_payments_v1");
+          if (!IS_LOCAL_HOST) {
+            localStorage.removeItem(STORAGE_KEYS.DEMO_CUSTOMERS);
+            localStorage.removeItem(STORAGE_KEYS.DEMO_PAYMENTS);
           }
-        }
-        if (!Array.isArray(demoPayments.value)) {
-          demoPayments.value = [];
+        } catch (e) {}
+
+        // Seed demo storage on local dev hosts only
+        var demoCustomers = ref([]);
+        var demoPayments = ref([]);
+        if (IS_LOCAL_HOST) {
+          var savedDemoCust = safeReadJson(STORAGE_KEYS.DEMO_CUSTOMERS, null);
+          var savedDemoPay = safeReadJson(STORAGE_KEYS.DEMO_PAYMENTS, null);
+          if (!Array.isArray(savedDemoCust) || savedDemoCust.length === 0) {
+            var seed = createDemoDataset(today.value);
+            demoCustomers.value = seed.customers;
+            demoPayments.value = seed.payments;
+            safeWriteJson(STORAGE_KEYS.DEMO_CUSTOMERS, seed.customers);
+            safeWriteJson(STORAGE_KEYS.DEMO_PAYMENTS, seed.payments);
+          } else {
+            demoCustomers.value = savedDemoCust;
+            demoPayments.value = Array.isArray(savedDemoPay) ? savedDemoPay : [];
+            var demoRefMap = {};
+            createDemoDataset(today.value).customers.forEach(function (dc) { demoRefMap[dc.id] = dc; });
+            var demoUpdated = false;
+            demoCustomers.value.forEach(function (c) {
+              var refCust = demoRefMap[c.id];
+              if (!refCust) return;
+              ["marketPrice", "downPayment", "interestRate"].forEach(function (field) {
+                if ((c[field] === undefined || c[field] === null || c[field] === "") && refCust[field] !== undefined && refCust[field] !== "") {
+                  c[field] = refCust[field];
+                  demoUpdated = true;
+                }
+              });
+            });
+            if (demoUpdated) {
+              safeWriteJson(STORAGE_KEYS.DEMO_CUSTOMERS, demoCustomers.value);
+            }
+          }
+          watch(demoCustomers, function (val) { safeWriteJson(STORAGE_KEYS.DEMO_CUSTOMERS, val); }, { deep: true });
+          watch(demoPayments, function (val) { safeWriteJson(STORAGE_KEYS.DEMO_PAYMENTS, val); }, { deep: true });
         }
 
-        var liveCustomers = ref(safeReadJson(STORAGE_KEYS.LIVE_CUSTOMERS, []));
-        var livePayments = ref(safeReadJson(STORAGE_KEYS.LIVE_PAYMENTS, []));
-        var liveQueue = ref(safeReadJson(STORAGE_KEYS.LIVE_QUEUE, []));
-
-        // Persist each mode separately
-        watch(demoCustomers, function (val) { safeWriteJson(STORAGE_KEYS.DEMO_CUSTOMERS, val); }, { deep: true });
-        watch(demoPayments, function (val) { safeWriteJson(STORAGE_KEYS.DEMO_PAYMENTS, val); }, { deep: true });
-        watch(liveCustomers, function (val) { safeWriteJson(STORAGE_KEYS.LIVE_CUSTOMERS, val); }, { deep: true });
-        watch(livePayments, function (val) { safeWriteJson(STORAGE_KEYS.LIVE_PAYMENTS, val); }, { deep: true });
-        watch(liveQueue, function (val) { safeWriteJson(STORAGE_KEYS.LIVE_QUEUE, val); }, { deep: true });
+        // Live data stays strictly in memory and always loads from Google Sheets
+        var liveCustomers = ref([]);
+        var livePayments = ref([]);
+        var liveQueue = ref([]);
         watch(appMode, function (val) {
           try { localStorage.setItem(STORAGE_KEYS.MODE, val); } catch (e) {}
         });
@@ -1654,6 +1657,7 @@ function createDemoDataset(refToday) {
         var showLoginPin = ref(false);
         var newAppPin = ref("");
         var pinSaving = ref(false);
+        var saving = ref(false);
         var loadingLive = ref(false);
 
         var isUnlocked = computed(function () {
@@ -2296,7 +2300,7 @@ function createDemoDataset(refToday) {
           nextTick(function () { if (custNameInputRef.value) custNameInputRef.value.focus(); });
         }
 
-        function saveCustomer() {
+        async function saveCustomer() {
           validateCustomerField("name");
           validateCustomerField("product");
           validateCustomerField("totalDue");
@@ -2374,26 +2378,62 @@ function createDemoDataset(refToday) {
             updatedAt: nowIso
           };
 
+          if (appMode.value === "live" || !IS_LOCAL_HOST) {
+            if (saving.value) return;
+            saving.value = true;
+            try {
+              await callAppsScript({ action: "upsertCustomer", customer: record });
+              if (existing) {
+                var idx = list.findIndex(function (c) { return c.id === existing.id; });
+                list.splice(idx, 1, record);
+                showToast("Customer updated", "success");
+              } else {
+                list.unshift(record);
+                showToast("Customer added", "success");
+              }
+              closeDialog("customerDialogRef");
+            } catch (err) {
+              showToast("Could not save to Google Sheet: " + (err && err.message ? err.message : err), "error");
+            } finally {
+              saving.value = false;
+            }
+            return;
+          }
+
           if (existing) {
-            var idx = list.findIndex(function (c) { return c.id === existing.id; });
-            list.splice(idx, 1, record);
+            var idxDemo = list.findIndex(function (c) { return c.id === existing.id; });
+            list.splice(idxDemo, 1, record);
             showToast("Customer updated", "success");
           } else {
             list.unshift(record);
             showToast("Customer added", "success");
           }
-
           closeDialog("customerDialogRef");
-          enqueueSyncOp("upsertCustomer", { customer: record });
         }
 
-        function deleteCustomer(customerId) {
+        async function deleteCustomer(customerId) {
+          if (appMode.value === "live" || !IS_LOCAL_HOST) {
+            if (saving.value) return;
+            saving.value = true;
+            try {
+              await callAppsScript({ action: "deleteCustomer", customerId: customerId });
+              confirmDeleteCustomerId.value = null;
+              activeCustomers.value = activeCustomers.value.filter(function (c) { return c.id !== customerId; });
+              activePayments.value = activePayments.value.filter(function (p) { return p.customerId !== customerId; });
+              closeDialog("detailDialogRef");
+              showToast("Customer deleted", "info");
+            } catch (err) {
+              showToast("Could not delete from Google Sheet: " + (err && err.message ? err.message : err), "error");
+            } finally {
+              saving.value = false;
+            }
+            return;
+          }
           confirmDeleteCustomerId.value = null;
           activeCustomers.value = activeCustomers.value.filter(function (c) { return c.id !== customerId; });
           activePayments.value = activePayments.value.filter(function (p) { return p.customerId !== customerId; });
           closeDialog("detailDialogRef");
           showToast("Customer deleted", "info");
-          enqueueSyncOp("deleteCustomer", { customerId: customerId });
         }
 
         // Payment Actions
@@ -2417,7 +2457,7 @@ function createDemoDataset(refToday) {
           openPaymentDialog(customerId);
         }
 
-        function savePayment() {
+        async function savePayment() {
           var amt = Math.round(parseNumInput(paymentForm.amount));
           if (amt <= 0) {
             paymentError.value = "Enter an amount greater than 0.";
@@ -2433,11 +2473,28 @@ function createDemoDataset(refToday) {
             note: paymentForm.note.trim(),
             createdAt: new Date().toISOString()
           };
-          activePayments.value.push(record);
           var openRcpt = paymentForm.openReceipt;
+          if (appMode.value === "live" || !IS_LOCAL_HOST) {
+            if (saving.value) return;
+            saving.value = true;
+            try {
+              await callAppsScript({ action: "addPayment", payment: record });
+              activePayments.value.push(record);
+              closeDialog("paymentDialogRef");
+              if (openRcpt) {
+                openReceiptDialog(record.customerId, record, "payment");
+              } else {
+                showToast("Saved ৳ " + formatTaka(amt) + " payment", "success", record.customerId, record);
+              }
+            } catch (err) {
+              showToast("Could not save to Google Sheet: " + (err && err.message ? err.message : err), "error");
+            } finally {
+              saving.value = false;
+            }
+            return;
+          }
+          activePayments.value.push(record);
           closeDialog("paymentDialogRef");
-          enqueueSyncOp("addPayment", { payment: record });
-
           if (openRcpt) {
             openReceiptDialog(record.customerId, record, "payment");
           } else {
@@ -2445,11 +2502,25 @@ function createDemoDataset(refToday) {
           }
         }
 
-        function deletePayment(paymentId) {
+        async function deletePayment(paymentId) {
+          if (appMode.value === "live" || !IS_LOCAL_HOST) {
+            if (saving.value) return;
+            saving.value = true;
+            try {
+              await callAppsScript({ action: "deletePayment", paymentId: paymentId });
+              confirmDeletePaymentId.value = null;
+              activePayments.value = activePayments.value.filter(function (p) { return p.id !== paymentId; });
+              showToast("Payment removed", "info");
+            } catch (err) {
+              showToast("Could not remove payment from Google Sheet: " + (err && err.message ? err.message : err), "error");
+            } finally {
+              saving.value = false;
+            }
+            return;
+          }
           confirmDeletePaymentId.value = null;
           activePayments.value = activePayments.value.filter(function (p) { return p.id !== paymentId; });
           showToast("Payment removed", "info");
-          enqueueSyncOp("deletePayment", { paymentId: paymentId });
         }
 
         // Detail & Receipt Dialogs
@@ -2502,8 +2573,11 @@ function createDemoDataset(refToday) {
           window.print();
         }
 
-        // Google Sheets Sync Engine (Active ONLY in Live Sync mode)
+        // Google Sheets Sync Engine (Active ONLY in Live Sync mode; strictly online-only)
         async function callAppsScript(payload, pinOverride) {
+          if (!isOnline.value) {
+            throw new Error("Offline — internet connection required.");
+          }
           var url = settings.sheetUrl.trim();
           if (!url) throw new Error("Google Sheets URL not configured");
           var pinToSend = (pinOverride !== undefined && pinOverride !== null)
@@ -2667,19 +2741,6 @@ function createDemoDataset(refToday) {
           }
         }
 
-        function enqueueSyncOp(action, payload) {
-          if (appMode.value !== "live" || !settings.sheetUrl) return;
-          liveQueue.value.push({
-            id: generateId("q"),
-            action: action,
-            payload: payload,
-            createdAt: new Date().toISOString()
-          });
-          if (isOnline.value) {
-            syncNow(false);
-          }
-        }
-
         function applyRemoteSettings(data) {
           if (data && data.settings && data.settings.shopName) {
             settings.shopName = String(data.settings.shopName).trim() || settings.shopName;
@@ -2698,11 +2759,6 @@ function createDemoDataset(refToday) {
           syncState.syncing = true;
           syncState.lastError = "";
           try {
-            while (liveQueue.value.length > 0) {
-              var item = liveQueue.value[0];
-              await callAppsScript(Object.assign({ action: item.action }, item.payload));
-              liveQueue.value.shift();
-            }
             var data = await callAppsScript({ action: "sync" });
             if (Array.isArray(data.customers)) liveCustomers.value = data.customers;
             if (Array.isArray(data.payments)) livePayments.value = data.payments;
@@ -2757,19 +2813,20 @@ function createDemoDataset(refToday) {
 
         async function switchToLiveMode() {
           appMode.value = "live";
-          if (settings.sheetUrl && isOnline.value) {
-            await syncNow(true);
-            if (!syncState.lastError) closeDialog("syncDialogRef");
-          } else if (settings.sheetUrl) {
-            closeDialog("syncDialogRef");
-            showToast("Switched to Live Sync mode (offline)", "info");
-          } else {
+          if (!settings.sheetUrl) {
             showToast("Paste your Google Sheet Web App URL to connect", "info");
             nextTick(function () {
               var urlEl = document.getElementById("syncUrlInput");
               if (urlEl) urlEl.focus();
             });
+            return;
           }
+          if (!isOnline.value) {
+            showToast("Offline — internet connection required for Live Sync", "warning");
+            return;
+          }
+          await syncNow(true);
+          if (!syncState.lastError) closeDialog("syncDialogRef");
         }
 
         async function connectAndSyncSheet() {
@@ -2873,30 +2930,39 @@ function createDemoDataset(refToday) {
           var file = e.target && e.target.files && e.target.files[0];
           if (!file) return;
           var reader = new FileReader();
-          reader.onload = function () {
+          reader.onload = async function () {
             try {
               var parsed = JSON.parse(String(reader.result || "{}"));
               if (!Array.isArray(parsed.customers) || !Array.isArray(parsed.payments)) {
                 throw new Error("Invalid backup format");
               }
-              activeCustomers.value = parsed.customers;
-              activePayments.value = parsed.payments;
-              showToast("Imported " + parsed.customers.length + " customers into " + modeLabel.value, "success");
+              if (appMode.value === "live" || !IS_LOCAL_HOST) {
+                saving.value = true;
+                try {
+                  var data = await callAppsScript({
+                    action: "bulkPush",
+                    customers: parsed.customers,
+                    payments: parsed.payments
+                  });
+                  if (Array.isArray(data.customers)) liveCustomers.value = data.customers;
+                  if (Array.isArray(data.payments)) livePayments.value = data.payments;
+                  applyRemoteSettings(data);
+                  showToast("Imported " + parsed.customers.length + " customers to Google Sheet", "success");
+                } finally {
+                  saving.value = false;
+                }
+              } else {
+                activeCustomers.value = parsed.customers;
+                activePayments.value = parsed.payments;
+                showToast("Imported " + parsed.customers.length + " customers into " + modeLabel.value, "success");
+              }
             } catch (err) {
-              showToast("Could not import backup file", "error");
+              showToast("Import failed: " + (err && err.message ? err.message : "Could not import backup file"), "error");
             } finally {
               e.target.value = "";
             }
           };
           reader.readAsText(file);
-        }
-
-        function clearLiveLocalData() {
-          liveCustomers.value = [];
-          livePayments.value = [];
-          liveQueue.value = [];
-          confirmClearLive.value = false;
-          showToast("Cleared Live local data", "info");
         }
 
         // PWA Install
@@ -2975,7 +3041,7 @@ function createDemoDataset(refToday) {
           applyEmiCode(rawCode);
         }
 
-        onMounted(function () {
+        onMounted(async function () {
           setupDialogLightDismissFallback();
 
           if (darkMql) {
@@ -3013,14 +3079,6 @@ function createDemoDataset(refToday) {
             closeDialog("installDialogRef");
           });
 
-          if (isUnlocked.value) {
-            if (window.__deferredInstallPrompt) {
-              maybeShowFirstTimeInstallPopup(600);
-            } else if (isIosBrowser && !isRunningStandalone()) {
-              maybeShowFirstTimeInstallPopup(1200);
-            }
-          }
-
           window.addEventListener("online", function () {
             isOnline.value = true;
             if (isUnlocked.value && appMode.value === "live" && settings.sheetUrl) syncNow(false);
@@ -3029,8 +3087,21 @@ function createDemoDataset(refToday) {
             isOnline.value = false;
           });
 
-          if (isUnlocked.value && appMode.value === "live" && settings.sheetUrl && isOnline.value) {
-            syncNow(false);
+          if (isUnlocked.value && appMode.value === "live" && settings.sheetUrl) {
+            loadingLive.value = true;
+            try {
+              await syncNow(false);
+            } finally {
+              loadingLive.value = false;
+            }
+          }
+
+          if (isUnlocked.value) {
+            if (window.__deferredInstallPrompt) {
+              maybeShowFirstTimeInstallPopup(600);
+            } else if (isIosBrowser && !isRunningStandalone()) {
+              maybeShowFirstTimeInstallPopup(1200);
+            }
           }
 
           window.addEventListener("hashchange", function () {
@@ -3057,6 +3128,7 @@ function createDemoDataset(refToday) {
           showLoginPin: showLoginPin,
           newAppPin: newAppPin,
           pinSaving: pinSaving,
+          saving: saving,
           loadingLive: loadingLive,
           isUnlocked: isUnlocked,
           pinStatusText: pinStatusText,
@@ -3177,7 +3249,6 @@ function createDemoDataset(refToday) {
           printReceipt: printReceipt,
           exportJsonBackup: exportJsonBackup,
           importJsonBackup: importJsonBackup,
-          clearLiveLocalData: clearLiveLocalData,
           triggerInstall: triggerInstall,
           dismissInstallBanner: dismissInstallBanner
         };

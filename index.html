@@ -46,7 +46,7 @@
     crossorigin="anonymous"
     referrerpolicy="no-referrer"
   >
-  <link href="./styles.css?v=2.2.0" rel="stylesheet">
+  <link href="./styles.css?v=2.2.1" rel="stylesheet">
   <script
     src="https://unpkg.com/vue@3.5.47/dist/vue.global.prod.js"
     integrity="sha384-W2ojk88ZUPvbiuvpgICaVwPJaPCQ75znd7mMIK7bXKpHI77z7qd+ExTAvIcuXJug"
@@ -55,7 +55,7 @@
     fetchpriority="high"
     defer
   ></script>
-  <script src="./app.js?v=2.2.0" defer></script>
+  <script src="./app.js?v=2.2.1" defer></script>
 </head>
 <body>
   <div id="app" v-cloak>
@@ -131,6 +131,15 @@
     </main>
 
     <template v-else>
+    <main v-if="loadingLive" class="pin-gate d-flex align-items-center justify-content-center min-vh-100 p-3">
+      <div class="ledger-card p-4 text-center" style="max-width: 340px; width: 100%;">
+        <div class="spinner-border text-primary mb-3" role="status" aria-label="Loading live data"></div>
+        <h1 class="h6 fw-bold mb-1">{{ settings.shopName || 'Shohag Shop' }}</h1>
+        <p class="small mb-0" style="color: var(--ink-muted);">Loading live data from Google Sheet...</p>
+      </div>
+    </main>
+
+    <template v-else>
     <!-- Top Bar -->
     <header class="topbar py-2">
       <div class="container-lg d-flex align-items-center justify-content-between gap-2">
@@ -178,7 +187,6 @@
             title="Sync with Google Sheets"
           >
             <i class="bi bi-arrow-repeat" :class="{ 'spin-icon': syncState.syncing }" aria-hidden="true"></i>
-            <span v-if="liveQueue.length" class="tabular fw-bold">{{ liveQueue.length }}</span>
           </button>
 
           <button
@@ -251,6 +259,16 @@
           <strong>Live Sync mode</strong> — connect your Google Sheet Web App URL to sync across phone and desktop.
         </div>
         <button type="button" class="btn btn-sm btn-accent py-0 px-2" @click="openSyncDialog">Connect Google Sheet</button>
+      </div>
+
+      <div v-if="appMode === 'live' && (!isOnline || syncState.lastError)" class="mode-banner mode-banner-demo mb-3">
+        <div>
+          <strong>{{ !isOnline ? 'Offline' : 'Live Sync issue' }}</strong> —
+          {{ !isOnline ? 'Internet connection is required to load or save Google Sheet data.' : syncState.lastError }}
+        </div>
+        <button type="button" class="btn btn-sm btn-accent py-0 px-2" :disabled="syncState.syncing || !isOnline" @click="syncNow(true)">
+          Retry
+        </button>
       </div>
 
       <!-- Accessible Tabs -->
@@ -1326,7 +1344,9 @@
                 </div>
                 <div class="small" style="color: var(--ink-muted);">
                   <template v-if="isLocalDev && appMode === 'demo'">Using isolated sample records on this device.</template>
-                  <template v-else-if="settings.sheetUrl">Connected to Google Sheets ({{ liveQueue.length }} pending).</template>
+                  <template v-else-if="settings.sheetUrl">
+                    Always loaded live from Google Sheet.<template v-if="syncState.lastSyncedAt"> Last synced: {{ syncState.lastSyncedAt }}.</template>
+                  </template>
                   <template v-else>Live Sync active, Google Sheet URL not set yet.</template>
                 </div>
                 <button type="button" class="btn btn-sm btn-accent mt-2" @click="openSyncDialog">
@@ -1338,7 +1358,7 @@
                 <button type="button" class="btn btn-sm btn-outline-secondary" @click="exportJsonBackup">
                   <i class="bi bi-download me-1"></i>Export {{ modeLabel }} JSON
                 </button>
-                <button type="button" class="btn btn-sm btn-outline-secondary" @click="importFileRef?.click()">
+                <button type="button" class="btn btn-sm btn-outline-secondary" :disabled="saving" @click="importFileRef?.click()">
                   <i class="bi bi-upload me-1"></i>Import JSON
                 </button>
                 <input ref="importFileRef" type="file" accept="application/json,.json" class="visually-hidden" @change="importJsonBackup">
@@ -1346,15 +1366,6 @@
                 <button v-if="isLocalDev && appMode === 'demo'" type="button" class="btn btn-sm btn-outline-warning ms-auto" @click="resetDemoData">
                   Reset Test Data
                 </button>
-                <template v-else>
-                  <button v-if="!confirmClearLive" type="button" class="btn btn-sm btn-outline-danger ms-auto" @click="confirmClearLive = true">
-                    Clear Live Local
-                  </button>
-                  <div v-else class="d-flex align-items-center gap-2 ms-auto">
-                    <button type="button" class="btn btn-sm btn-danger" @click="clearLiveLocalData">Confirm</button>
-                    <button type="button" class="btn btn-sm btn-outline-secondary" @click="confirmClearLive = false">Cancel</button>
-                  </div>
-                </template>
               </div>
             </div>
           </div>
@@ -1411,6 +1422,7 @@
         <i class="bi bi-person-plus me-1" aria-hidden="true"></i>Add customer
       </button>
     </div>
+    </template>
     </template>
 
     <!-- Native [popover="manual"] Toast -->
@@ -1522,7 +1534,7 @@
 
         <div v-if="syncState.lastError" class="field-error mt-2">{{ syncState.lastError }}</div>
         <div v-else-if="syncState.lastSyncedAt" class="small mt-2" style="color: var(--ink-muted);">
-          Last synced: {{ syncState.lastSyncedAt }} ({{ liveQueue.length }} pending)
+          Last synced: {{ syncState.lastSyncedAt }}
         </div>
 
         <div class="mt-3 pt-2 border-top small" style="color: var(--ink-muted);">
@@ -1814,9 +1826,9 @@
         </div>
 
         <div class="dialog-footer">
-          <button type="button" class="btn btn-outline-secondary" @click="closeDialog('customerDialogRef')">Cancel</button>
-          <button type="submit" class="btn btn-accent px-4">
-            {{ customerForm.id ? 'Save changes' : 'Save customer' }}
+          <button type="button" class="btn btn-outline-secondary" :disabled="saving" @click="closeDialog('customerDialogRef')">Cancel</button>
+          <button type="submit" class="btn btn-accent px-4" :disabled="saving">
+            {{ saving ? 'Saving...' : (customerForm.id ? 'Save changes' : 'Save customer') }}
           </button>
         </div>
       </form>
@@ -1923,8 +1935,10 @@
         </div>
 
         <div class="dialog-footer">
-          <button type="button" class="btn btn-outline-secondary" @click="closeDialog('paymentDialogRef')">Cancel</button>
-          <button type="submit" class="btn btn-accent px-4">Save payment</button>
+          <button type="button" class="btn btn-outline-secondary" :disabled="saving" @click="closeDialog('paymentDialogRef')">Cancel</button>
+          <button type="submit" class="btn btn-accent px-4" :disabled="saving">
+            {{ saving ? 'Saving...' : 'Save payment' }}
+          </button>
         </div>
       </form>
     </dialog>
@@ -2260,7 +2274,7 @@
             <h2 id="installDialogTitle" class="h6 mb-0 fw-bold text-truncate">
               Install {{ settings.shopName || 'Shohag Shop' }}
             </h2>
-            <div class="small text-truncate" style="color: var(--ink-muted);">Fast home-screen app · works offline</div>
+            <div class="small text-truncate" style="color: var(--ink-muted);">Fast home-screen app · live Google Sheet sync</div>
           </div>
         </div>
         <button type="button" class="btn-close" @click="dismissInstallBanner" aria-label="Close"></button>
@@ -2273,8 +2287,8 @@
             <span>Open in 1 tap right from your home screen or desktop</span>
           </li>
           <li class="d-flex align-items-center gap-2">
-            <i class="bi bi-wifi-off" style="color: var(--accent-brand);" aria-hidden="true"></i>
-            <span>Check customer dues, receipts &amp; stats even offline</span>
+            <i class="bi bi-bar-chart-line-fill" style="color: var(--accent-brand);" aria-hidden="true"></i>
+            <span>Check customer dues, receipts &amp; stats anytime</span>
           </li>
           <li class="d-flex align-items-center gap-2">
             <i class="bi bi-cloud-check-fill" style="color: var(--profit-ink);" aria-hidden="true"></i>
