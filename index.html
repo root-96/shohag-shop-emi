@@ -46,7 +46,7 @@
     crossorigin="anonymous"
     referrerpolicy="no-referrer"
   >
-  <link href="./styles.css?v=2.2.1" rel="stylesheet">
+  <link href="./styles.css?v=2.2.2" rel="stylesheet">
   <script
     src="https://unpkg.com/vue@3.5.47/dist/vue.global.prod.js"
     integrity="sha384-W2ojk88ZUPvbiuvpgICaVwPJaPCQ75znd7mMIK7bXKpHI77z7qd+ExTAvIcuXJug"
@@ -55,7 +55,7 @@
     fetchpriority="high"
     defer
   ></script>
-  <script src="./app.js?v=2.2.1" defer></script>
+  <script src="./app.js?v=2.2.2" defer></script>
 </head>
 <body>
   <div id="app" v-cloak>
@@ -319,7 +319,7 @@
             </div>
 
             <div class="row g-2 align-items-center">
-              <div class="col-12 col-md-5">
+              <div class="col-8 col-md-9">
                 <search aria-label="Search customers">
                   <div class="input-group input-group-sm">
                     <span class="input-group-text"><i class="bi bi-search" aria-hidden="true"></i></span>
@@ -338,28 +338,37 @@
                   </div>
                 </search>
               </div>
-              <div class="col-8 col-md-5">
-                <div class="filter-pills" role="group" aria-label="Filter by status">
-                  <button type="button" class="filter-pill" :class="{ 'is-active': filter === 'all' }" @click="filter = 'all'">
-                    All <span class="tabular">({{ ledgers.length }})</span>
-                  </button>
-                  <button type="button" class="filter-pill" :class="{ 'is-overdue-active': filter === 'overdue' }" @click="filter = 'overdue'">
-                    Overdue <span class="tabular">({{ metrics.overdueCount }})</span>
-                  </button>
-                  <button type="button" class="filter-pill" :class="{ 'is-active': filter === 'due_soon' }" @click="filter = 'due_soon'">
-                    Due soon <span class="tabular">({{ metrics.dueSoonCount }})</span>
-                  </button>
-                  <button type="button" class="filter-pill" :class="{ 'is-active': filter === 'paid' }" @click="filter = 'paid'">
-                    Paid <span class="tabular">({{ metrics.paidCount }})</span>
-                  </button>
-                </div>
-              </div>
-              <div class="col-4 col-md-2">
+              <div class="col-4 col-md-3">
                 <select v-model="sortBy" class="form-select form-select-sm" aria-label="Sort customers">
                   <option value="priority">Priority</option>
                   <option value="due_desc">Highest due</option>
                   <option value="name">Name</option>
                 </select>
+              </div>
+              <div class="col-12">
+                <div class="filter-pills" role="group" aria-label="Filter by status">
+                  <button type="button" class="filter-pill" :class="{ 'is-active': filter === 'all' }" :aria-pressed="filter === 'all'" @click="filter = 'all'">
+                    All <span class="tabular">({{ customerFilterCounts.all }})</span>
+                  </button>
+                  <button type="button" class="filter-pill" :class="{ 'is-active': filter === 'active' }" :aria-pressed="filter === 'active'" @click="filter = 'active'">
+                    Active <span class="tabular">({{ customerFilterCounts.active }})</span>
+                  </button>
+                  <button type="button" class="filter-pill" :class="{ 'is-overdue-active': filter === 'overdue' }" :aria-pressed="filter === 'overdue'" @click="filter = 'overdue'">
+                    Overdue <span class="tabular">({{ customerFilterCounts.overdue }})</span>
+                  </button>
+                  <button type="button" class="filter-pill" :class="{ 'is-active': filter === 'due_today' }" :aria-pressed="filter === 'due_today'" @click="filter = 'due_today'">
+                    Due today <span class="tabular">({{ customerFilterCounts.due_today }})</span>
+                  </button>
+                  <button type="button" class="filter-pill" :class="{ 'is-active': filter === 'due_week' }" :aria-pressed="filter === 'due_week'" @click="filter = 'due_week'">
+                    Due this week <span class="tabular">({{ customerFilterCounts.due_week }})</span>
+                  </button>
+                  <button type="button" class="filter-pill" :class="{ 'is-active': filter === 'due_month' }" :aria-pressed="filter === 'due_month'" @click="filter = 'due_month'">
+                    Due this month <span class="tabular">({{ customerFilterCounts.due_month }})</span>
+                  </button>
+                  <button type="button" class="filter-pill" :class="{ 'is-active': filter === 'paid' }" :aria-pressed="filter === 'paid'" @click="filter = 'paid'">
+                    Paid <span class="tabular">({{ customerFilterCounts.paid }})</span>
+                  </button>
+                </div>
               </div>
             </div>
           </div>

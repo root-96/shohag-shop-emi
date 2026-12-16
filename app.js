@@ -347,6 +347,31 @@ function computeCustomerLedger(customer, allPayments, today) {
   };
 }
 
+function matchesCustomerFilter(item, filterKey, refToday) {
+  var key = filterKey || "all";
+  if (key === "all") return true;
+  if (key === "active") return item.remainingDue > 0;
+  if (key === "overdue") return item.statusCategory === "overdue";
+  if (key === "due_soon") return item.statusCategory === "due_soon";
+  if (key === "paid") return item.statusCategory === "paid";
+  if (item.remainingDue <= 0) return false;
+
+  var t = refToday || todayIso();
+  var sched = Array.isArray(item.schedule) ? item.schedule : [];
+  if (key === "due_today") {
+    return sched.some(function (r) { return r.due > 0 && r.dueDate === t; });
+  }
+  if (key === "due_week") {
+    var weekEnd = addDaysIso(t, 6);
+    return sched.some(function (r) { return r.due > 0 && r.dueDate >= t && r.dueDate <= weekEnd; });
+  }
+  if (key === "due_month") {
+    var thisYm = t.slice(0, 7);
+    return sched.some(function (r) { return r.due > 0 && String(r.dueDate || "").slice(0, 7) === thisYm; });
+  }
+  return true;
+}
+
 function computeDashboardMetrics(ledgers, allPayments, today) {
   var refToday = today || todayIso();
   var thisMonth = refToday.slice(0, 7);
@@ -785,7 +810,7 @@ function computeBusinessStats(ledgers, allPayments, today, rangeOpts) {
   var statusSegments = [
     { key: "paid", label: "Paid off", count: paidCount, pct: totalCustomers > 0 ? Math.round((paidCount / totalCustomers) * 100) : 0, color: "#16A34A", filterKey: "paid" },
     { key: "upcoming", label: "On track", count: upcomingCount, pct: totalCustomers > 0 ? Math.round((upcomingCount / totalCustomers) * 100) : 0, color: "#0284C7", filterKey: "all" },
-    { key: "due_soon", label: "Due soon", count: dueSoonCount, pct: totalCustomers > 0 ? Math.round((dueSoonCount / totalCustomers) * 100) : 0, color: "#D97706", filterKey: "due_soon" },
+    { key: "due_soon", label: "Due soon", count: dueSoonCount, pct: totalCustomers > 0 ? Math.round((dueSoonCount / totalCustomers) * 100) : 0, color: "#D97706", filterKey: "due_week" },
     { key: "overdue", label: "Overdue", count: overdueCount, pct: totalCustomers > 0 ? Math.round((overdueCount / totalCustomers) * 100) : 0, color: "#DC2626", filterKey: "overdue" }
   ];
 
@@ -1247,7 +1272,7 @@ function createDemoDataset(refToday) {
 // === END PURE DOMAIN FUNCTIONS ===
 
 (function () {
-  var APP_VERSION = "v2.2.1";
+  var APP_VERSION = "v2.2.2";
   var APP_RELEASE_DATE = "17/12/2026";
   var DEFAULT_SHEET_URL = "https://script.google.com/macros/s/AKfycbxaKWKI9L3ZMWthUbEU9442ZjP3uO9zZVFnWTBF93QZ37Y7587YEUFvw95UXDVYU-cSpQ/exec";
   var IS_LOCAL_HOST = (function () {
@@ -1748,10 +1773,25 @@ function createDemoDataset(refToday) {
           activeTab.value = "customers";
         }
 
+        var customerFilterCounts = computed(function () {
+          var t = today.value;
+          var list = ledgers.value;
+          var keys = ["all", "active", "overdue", "due_today", "due_week", "due_month", "paid"];
+          var counts = Object.create(null);
+          keys.forEach(function (k) { counts[k] = 0; });
+          for (var i = 0; i < list.length; i++) {
+            for (var kIdx = 0; kIdx < keys.length; kIdx++) {
+              var k = keys[kIdx];
+              if (matchesCustomerFilter(list[i], k, t)) counts[k]++;
+            }
+          }
+          return counts;
+        });
+
         var filteredLedgers = computed(function () {
           var q = searchQuery.value.trim().toLowerCase();
           var list = ledgers.value.filter(function (item) {
-            if (filter.value !== "all" && item.statusCategory !== filter.value) return false;
+            if (!matchesCustomerFilter(item, filter.value, today.value)) return false;
             if (!q) return true;
             var c = item.customer;
             return (
@@ -3146,6 +3186,7 @@ function createDemoDataset(refToday) {
           paymentMethodFilter: paymentMethodFilter,
           paymentSearchQuery: paymentSearchQuery,
           ledgers: ledgers,
+          customerFilterCounts: customerFilterCounts,
           filteredLedgers: filteredLedgers,
           overdueLedgers: overdueLedgers,
           dueSoonLedgers: dueSoonLedgers,
