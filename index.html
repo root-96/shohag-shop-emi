@@ -46,7 +46,7 @@
     crossorigin="anonymous"
     referrerpolicy="no-referrer"
   >
-  <link href="./styles.css?v=2.2.2" rel="stylesheet">
+  <link href="./styles.css?v=2.2.3" rel="stylesheet">
   <script
     src="https://unpkg.com/vue@3.5.47/dist/vue.global.prod.js"
     integrity="sha384-W2ojk88ZUPvbiuvpgICaVwPJaPCQ75znd7mMIK7bXKpHI77z7qd+ExTAvIcuXJug"
@@ -55,7 +55,7 @@
     fetchpriority="high"
     defer
   ></script>
-  <script src="./app.js?v=2.2.2" defer></script>
+  <script src="./app.js?v=2.2.3" defer></script>
 </head>
 <body>
   <div id="app" v-cloak>
@@ -1531,9 +1531,6 @@
           <div class="d-flex flex-wrap gap-2">
             <button type="submit" class="btn btn-sm btn-accent" :disabled="syncState.syncing || !settingsDraft.sheetUrl">
               <i class="bi bi-arrow-repeat me-1"></i>Connect &amp; Sync
-            </button>
-            <button type="button" class="btn btn-sm btn-outline-secondary" :disabled="syncState.syncing || !settingsDraft.sheetUrl" @click="pushLiveToSheet">
-              Push Live Data
             </button>
             <button v-if="settings.sheetUrl" type="button" class="btn btn-sm btn-outline-danger ms-auto" @click="disconnectSheet">
               Disconnect

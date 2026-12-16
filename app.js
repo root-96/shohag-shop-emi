@@ -1272,7 +1272,7 @@ function createDemoDataset(refToday) {
 // === END PURE DOMAIN FUNCTIONS ===
 
 (function () {
-  var APP_VERSION = "v2.2.2";
+  var APP_VERSION = "v2.2.3";
   var APP_RELEASE_DATE = "17/12/2026";
   var DEFAULT_SHEET_URL = "https://script.google.com/macros/s/AKfycbxaKWKI9L3ZMWthUbEU9442ZjP3uO9zZVFnWTBF93QZ37Y7587YEUFvw95UXDVYU-cSpQ/exec";
   var IS_LOCAL_HOST = (function () {
@@ -2898,32 +2898,6 @@ function createDemoDataset(refToday) {
           }
         }
 
-        async function pushLiveToSheet() {
-          persistSettingsFromDraft();
-          appMode.value = "live";
-          if (!settings.sheetUrl || syncState.syncing) return;
-          syncState.syncing = true;
-          syncState.lastError = "";
-          try {
-            var data = await callAppsScript({
-              action: "bulkPush",
-              customers: liveCustomers.value,
-              payments: livePayments.value
-            });
-            liveQueue.value = [];
-            if (Array.isArray(data.customers)) liveCustomers.value = data.customers;
-            if (Array.isArray(data.payments)) livePayments.value = data.payments;
-            applyRemoteSettings(data);
-            syncState.lastSyncedAt = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-            showToast("Pushed live data to Google Sheet", "success");
-          } catch (err) {
-            syncState.lastError = String(err && err.message ? err.message : err);
-            showToast("Push failed: " + syncState.lastError, "error");
-          } finally {
-            syncState.syncing = false;
-          }
-        }
-
         function disconnectSheet() {
           settingsDraft.sheetUrl = "";
           settingsDraft.sheetPin = "";
@@ -3261,7 +3235,6 @@ function createDemoDataset(refToday) {
           resetDemoData: resetDemoData,
           switchToLiveMode: switchToLiveMode,
           connectAndSyncSheet: connectAndSyncSheet,
-          pushLiveToSheet: pushLiveToSheet,
           disconnectSheet: disconnectSheet,
           saveShopPreferences: saveShopPreferences,
           syncNow: syncNow,
