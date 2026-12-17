@@ -12,18 +12,20 @@
  */
 
 var DEFAULT_PIN = "";
+var SPREADSHEET_ID = "1by-JPYVvo4i9wJ_MnXVf6-VaqlZVi3AgbuZ8x-VQwQk";
 var CUSTOMERS_SHEET = "Customers";
 var PAYMENTS_SHEET = "Payments";
 var SUMMARY_SHEET = "Summary";
 var SETTINGS_SHEET = "Settings";
 
+// Leave App_PIN / Master_PIN blank in repo; configure actual PINs inside the live Sheet's Settings tab or Script Properties.
 var SETTINGS_HEADERS = ["Config_Key", "Config_Value"];
 var DEFAULT_SETTINGS_ROWS = [
   ["Shop_Name", "Shohag Shop"],
   ["Currency", "৳"],
   ["Timezone", "Asia/Dhaka"],
-  ["App_PIN", "2580"],
-  ["Master_PIN", "2345"]
+  ["App_PIN", ""],
+  ["Master_PIN", ""]
 ];
 
 var CUSTOMER_HEADERS = [
@@ -224,8 +226,14 @@ function ensureSheetWithHeaders_(ss, name, headers) {
   return { sheet: sheet, created: created };
 }
 
+function getSpreadsheet_() {
+  var active = SpreadsheetApp.getActiveSpreadsheet();
+  if (active) return active;
+  return SpreadsheetApp.openById(SPREADSHEET_ID);
+}
+
 function setupSheets() {
-  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var ss = getSpreadsheet_();
 
   var cInfo = ensureSheetWithHeaders_(ss, CUSTOMERS_SHEET, CUSTOMER_HEADERS);
   var pInfo = ensureSheetWithHeaders_(ss, PAYMENTS_SHEET, PAYMENT_HEADERS);
@@ -450,6 +458,7 @@ function addPayment_(ss, p) {
   var rowValues = paymentToRow_(p);
   if (existing > 0) {
     sheet.getRange(existing, 1, 1, PAYMENT_HEADERS.length).setValues([rowValues]);
+    sheet.getRange(existing, 4, 1, 1).setNumberFormat("@");
   } else {
     sheet.appendRow(rowValues);
     var newRow = sheet.getLastRow();

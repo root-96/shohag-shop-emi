@@ -31,7 +31,7 @@
   <link rel="apple-touch-icon" href="icon-192.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Bengali:wght@400;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link
     href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
     rel="stylesheet"
@@ -46,7 +46,7 @@
     crossorigin="anonymous"
     referrerpolicy="no-referrer"
   >
-  <link href="./styles.css?v=2.2.3" rel="stylesheet">
+  <link href="./styles.css?v=2.2.7" rel="stylesheet">
   <script
     src="https://unpkg.com/vue@3.5.47/dist/vue.global.prod.js"
     integrity="sha384-W2ojk88ZUPvbiuvpgICaVwPJaPCQ75znd7mMIK7bXKpHI77z7qd+ExTAvIcuXJug"
@@ -55,7 +55,14 @@
     fetchpriority="high"
     defer
   ></script>
-  <script src="./app.js?v=2.2.3" defer></script>
+  <script
+    src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"
+    integrity="sha384-vsrfeLOOY6KuIYKDlmVH5UiBmgIdB1oEf7p01YgWHuqmOHfZr374+odEv96n9tNC"
+    crossorigin="anonymous"
+    referrerpolicy="no-referrer"
+    defer
+  ></script>
+  <script src="./app.js?v=2.2.8" defer></script>
 </head>
 <body>
   <div id="app" v-cloak>
@@ -682,7 +689,10 @@
                   <td data-label="Amount" class="text-end num fw-bold" style="color: var(--profit-ink);">৳ {{ formatTaka(p.amount) }}</td>
                   <td data-label="Actions" class="text-end">
                     <div class="d-inline-flex gap-1">
-                      <button type="button" class="btn btn-sm btn-outline-secondary" @click="openReceiptDialog(p.customerId, p, 'payment')" aria-label="Open receipt">
+                      <button type="button" class="btn btn-sm btn-outline-secondary" @click="openEditPaymentDialog(p, false)" aria-label="Edit payment" title="Edit payment">
+                        <i class="bi bi-pencil"></i>
+                      </button>
+                      <button type="button" class="btn btn-sm btn-outline-secondary" @click="openReceiptDialog(p.customerId, p, 'payment')" aria-label="Open receipt" title="Open receipt">
                         <i class="bi bi-receipt"></i>
                       </button>
                       <button
@@ -695,8 +705,8 @@
                         <i class="bi bi-trash"></i>
                       </button>
                       <template v-else>
-                        <button type="button" class="btn btn-sm btn-danger" @click="deletePayment(p.id)">Del</button>
-                        <button type="button" class="btn btn-sm btn-outline-secondary" @click="confirmDeletePaymentId = null">No</button>
+                        <button type="button" class="btn btn-sm btn-danger" :disabled="saving" @click="deletePayment(p.id)">Del</button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" :disabled="saving" @click="confirmDeletePaymentId = null">No</button>
                       </template>
                     </div>
                   </td>
@@ -728,6 +738,39 @@
         </div>
 
         <template v-else>
+          <!-- Stats Sub-Tabs & Snapshot Export -->
+          <div class="stats-subtab-header mb-3">
+            <div class="stats-subtab-bar" role="tablist" aria-label="Statistics sections">
+              <button
+                v-for="st in statsSubTabs"
+                :key="st.id"
+                :id="'stats-subtab-' + st.id"
+                type="button"
+                role="tab"
+                class="stats-subtab-btn"
+                :class="{ 'is-active': statsSubTab === st.id }"
+                :aria-selected="statsSubTab === st.id ? 'true' : 'false'"
+                @click="statsSubTab = st.id"
+              >
+                <i :class="st.icon" aria-hidden="true"></i>
+                <span>{{ st.label }}</span>
+                <span v-if="st.id === 'risk' && businessStats.overdueCount > 0" class="stats-subtab-badge tabular">
+                  {{ businessStats.overdueCount }}
+                </span>
+              </button>
+            </div>
+            <div class="d-flex align-items-center gap-2 ms-auto">
+              <button type="button" class="btn btn-sm btn-outline-secondary" @click="copyStatsSnapshot">
+                <i class="bi bi-clipboard me-1" aria-hidden="true"></i>Copy Summary
+              </button>
+              <button type="button" class="btn btn-sm btn-outline-secondary" @click="exportStatsCsv">
+                <i class="bi bi-filetype-csv me-1" aria-hidden="true"></i>Export CSV
+              </button>
+            </div>
+          </div>
+
+          <!-- SUB-TAB 1: OVERVIEW -->
+          <div v-show="statsSubTab === 'overview'" role="tabpanel" aria-labelledby="stats-subtab-overview">
           <!-- Date Range Selector & Period Activity -->
           <div class="ledger-card p-3 mb-3">
             <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
@@ -741,6 +784,7 @@
                     · {{ formatShortDate(businessStats.dateRange.from) }} – {{ formatShortDate(businessStats.dateRange.to) }}
                   </template>
                 </span>
+                <span class="badge badge-subtle border" style="color: var(--accent-text);">Filtered by date range</span>
               </div>
               <button
                 v-if="statsRangePreset !== 'all'"
@@ -801,6 +845,9 @@
                   Cash ৳ {{ formatTaka(businessStats.periodSummary.collectedCash) }} ·
                   Digital ৳ {{ formatTaka(businessStats.periodSummary.collectedDigital) }}
                 </div>
+                <div v-if="businessStats.investmentSummary.dealsWithMarketPrice > 0" class="small fw-semibold" style="color: var(--accent-text);">
+                  Est. pro-rata profit: ৳ {{ formatTaka(businessStats.profitBreakdown.periodProfitCollected) }}
+                </div>
                 <div
                   v-if="businessStats.periodSummary.collectedDeltaPct !== null"
                   class="small fw-semibold mt-1"
@@ -840,16 +887,16 @@
             </div>
           </div>
 
-          <!-- Row 1: Portfolio Overview & Account Health -->
+          <!-- Portfolio Overview & Account Health -->
           <div class="stats-hero-grid mb-3">
             <div class="ledger-card p-3">
               <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
                 <h2 class="h6 fw-bold mb-0">
                   <i class="bi bi-pie-chart me-2" aria-hidden="true"></i>EMI Portfolio Overview
                 </h2>
-                <div class="d-flex align-items-center gap-2">
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                  <span class="badge badge-subtle border" style="color: var(--ink-muted);">All-time portfolio</span>
                   <span class="badge badge-subtle border">{{ modeLabel }}</span>
-                  <span class="small tabular" style="color: var(--ink-muted);">As of {{ formatShortDate(today) }}</span>
                 </div>
               </div>
 
@@ -930,13 +977,13 @@
               </div>
 
               <div class="stats-health-body my-auto">
-                <div
-                  class="stats-donut"
-                  :style="{ background: businessStats.donutGradient }"
-                  role="img"
-                  :aria-label="businessStats.activeCount + ' active and ' + businessStats.paidCount + ' paid off out of ' + businessStats.totalCustomers + ' customers'"
-                >
-                  <div class="stats-donut-hole text-center">
+                <div class="stats-health-canvas-wrap">
+                  <canvas
+                    ref="healthChartRef"
+                    role="img"
+                    :aria-label="businessStats.activeCount + ' active and ' + businessStats.paidCount + ' paid off out of ' + businessStats.totalCustomers + ' customers'"
+                  ></canvas>
+                  <div class="stats-donut-center">
                     <div class="fs-4 fw-bold lh-1 tabular">{{ businessStats.activeCount }}</div>
                     <div class="small lh-sm" style="color: var(--ink-muted);">active</div>
                   </div>
@@ -1046,98 +1093,486 @@
               </div>
             </div>
           </div>
+          </div>
+          <!-- END SUB-TAB 1: OVERVIEW -->
 
-          <!-- Row 2: Monthly Collections & 6-Month Inflow Forecast -->
-          <div class="stats-charts-grid mb-3">
+          <!-- SUB-TAB 2: PROFIT -->
+          <div v-show="statsSubTab === 'profit'" role="tabpanel" aria-labelledby="stats-subtab-profit">
+            <div class="ledger-card p-3 mb-3">
+              <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+                <h2 class="h6 fw-bold mb-0">
+                  <i class="bi bi-graph-up-arrow me-2" aria-hidden="true"></i>Investment &amp; Return
+                </h2>
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                  <span class="badge badge-subtle border" style="color: var(--ink-muted);">All-time portfolio</span>
+                  <span
+                    v-if="businessStats.investmentSummary.dealsWithMarketPrice > 0"
+                    class="badge badge-subtle border tabular"
+                    style="color: var(--accent-text);"
+                  >
+                    ROI +{{ businessStats.investmentSummary.roiPct }}%
+                  </span>
+                  <span
+                    v-if="businessStats.investmentSummary.missingMarketPriceCount > 0"
+                    class="badge badge-subtle border tabular"
+                    style="color: var(--ink-muted);"
+                  >
+                    {{ businessStats.investmentSummary.dealsWithMarketPrice }}/{{ businessStats.totalCustomers }} deals with market price
+                  </span>
+                </div>
+              </div>
+
+              <div v-if="businessStats.investmentSummary.dealsWithMarketPrice === 0" class="row g-2 tabular">
+                <div class="col-12 col-sm-5">
+                  <div class="stats-invest-tile is-profit h-100">
+                    <div class="stats-kpi-label">Total cash returned so far</div>
+                    <div class="fs-5 fw-bold">৳ {{ formatTaka(businessStats.investmentSummary.totalCashReturnedAll) }}</div>
+                    <div class="small" style="color: var(--ink-muted);">
+                      Down ৳ {{ formatTaka(businessStats.totalDownPayment) }} + EMI ৳ {{ formatTaka(businessStats.totalCollected) }}
+                    </div>
+                  </div>
+                </div>
+                <div class="col-12 col-sm-7">
+                  <div class="stats-invest-tile h-100 d-flex align-items-center">
+                    <div class="small" style="color: var(--ink-muted);">
+                      Add <strong>Market Price</strong> on customer deals (or import from the Calculator app) to track Capital Invested, Unrecovered Cost, Net Profit &amp; ROI%.
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <template v-else>
+                <div class="stats-invest-grid tabular mb-3">
+                  <div class="stats-invest-tile">
+                    <div class="stats-kpi-label">Cash value sold</div>
+                    <div class="fs-5 fw-bold">৳ {{ formatTaka(businessStats.investmentSummary.totalMarketPrice) }}</div>
+                    <div class="small" style="color: var(--ink-muted);">
+                      {{ businessStats.investmentSummary.dealsWithMarketPrice }} tracked {{ businessStats.investmentSummary.dealsWithMarketPrice === 1 ? 'deal' : 'deals' }}
+                    </div>
+                  </div>
+
+                  <div class="stats-invest-tile">
+                    <div class="stats-kpi-label">Capital invested</div>
+                    <div class="fs-5 fw-bold">৳ {{ formatTaka(businessStats.investmentSummary.totalPrincipalInvested) }}</div>
+                    <div class="small" style="color: var(--ink-muted);">Market price − Down</div>
+                  </div>
+
+                  <div class="stats-invest-tile is-profit">
+                    <div class="stats-kpi-label">Cash returned so far</div>
+                    <div class="fs-5 fw-bold" style="color: var(--profit-ink);">
+                      ৳ {{ formatTaka(businessStats.investmentSummary.cashReturnedOnTracked) }}
+                    </div>
+                    <div class="small" style="color: var(--ink-muted);">
+                      Down ৳ {{ formatTaka(businessStats.investmentSummary.trackedDownPayment) }} + EMI ৳ {{ formatTaka(businessStats.investmentSummary.trackedCollected) }}
+                    </div>
+                  </div>
+
+                  <div
+                    class="stats-invest-tile"
+                    :class="businessStats.investmentSummary.unrecoveredCapital > 0 ? 'is-warn' : 'is-profit'"
+                  >
+                    <div class="stats-kpi-label">
+                      {{ businessStats.investmentSummary.unrecoveredCapital > 0 ? 'Capital still out' : 'Net portfolio profit' }}
+                    </div>
+                    <div
+                      class="fs-5 fw-bold"
+                      :style="{ color: businessStats.investmentSummary.unrecoveredCapital > 0 ? 'var(--warn-ink)' : 'var(--profit-ink)' }"
+                    >
+                      ৳ {{ formatTaka(businessStats.investmentSummary.unrecoveredCapital > 0 ? businessStats.investmentSummary.unrecoveredCapital : businessStats.investmentSummary.realizedProfit) }}
+                    </div>
+                    <div class="small" style="color: var(--ink-muted);">
+                      <template v-if="businessStats.investmentSummary.projectedBreakEven">
+                        Est. break-even ~{{ businessStats.investmentSummary.projectedBreakEven.months }}m ({{ businessStats.investmentSummary.projectedBreakEven.targetLabel }})
+                      </template>
+                      <template v-else-if="businessStats.investmentSummary.unrecoveredCapital > 0">
+                        {{ businessStats.investmentSummary.capitalRecoveredPct }}% of product cash value recovered
+                      </template>
+                      <template v-else>
+                        All invested capital recovered
+                      </template>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="stats-recovery-wrap tabular">
+                  <div class="d-flex justify-content-between align-items-baseline gap-2 small mb-1 flex-wrap">
+                    <span class="fw-semibold">Capital recovery</span>
+                    <span style="color: var(--ink-muted);">
+                      <strong>{{ businessStats.investmentSummary.capitalRecoveredPct }}%</strong>
+                      (৳ {{ formatTaka(businessStats.investmentSummary.cashReturnedOnTracked) }} / ৳ {{ formatTaka(businessStats.investmentSummary.totalMarketPrice) }})
+                    </span>
+                  </div>
+                  <div
+                    class="stats-recovery-bar"
+                    role="img"
+                    :aria-label="'Capital recovery ' + businessStats.investmentSummary.capitalRecoveredPct + '% of ৳ ' + formatTaka(businessStats.investmentSummary.totalMarketPrice)"
+                  >
+                    <div
+                      class="stats-recovery-fill"
+                      :style="{ width: businessStats.investmentSummary.capitalRecoveredPct + '%' }"
+                    ></div>
+                  </div>
+                </div>
+
+                <figure class="mb-0 mt-3">
+                  <div class="stats-chart-canvas-wrap stats-chart-canvas-invest">
+                    <canvas
+                      ref="investmentChartRef"
+                      role="img"
+                      aria-label="Comparison of cash value sold, capital invested, cash returned so far, expected total return, and expected EMI profit"
+                    ></canvas>
+                  </div>
+                  <figcaption class="small mt-1" style="color: var(--ink-muted);">
+                    Compares product cash value, financed capital, cash already collected (down + EMI), and projected full return.
+                  </figcaption>
+                </figure>
+
+                <hr class="my-3">
+
+                <!-- Profit Breakdown & Earned Return Subsection -->
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                  <h3 class="h6 fw-bold mb-0">
+                    <i class="bi bi-piggy-bank me-2" aria-hidden="true"></i>Profit Breakdown &amp; Earned Return
+                  </h3>
+                  <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <span class="badge badge-subtle border tabular" style="color: var(--profit-ink);">
+                      {{ businessStats.profitBreakdown.profitShareOfEmiPct }}% avg EMI profit share
+                    </span>
+                    <span class="badge badge-subtle border tabular" style="color: var(--accent-text);">
+                      6m profit: ৳ {{ formatTaka(businessStats.profitBreakdown.totalLast6MonthsProfit) }}
+                    </span>
+                  </div>
+                </div>
+
+                <details class="stats-explain-details mb-3">
+                  <summary>
+                    <i class="bi bi-info-circle me-1" aria-hidden="true"></i>How profit is calculated
+                  </summary>
+                  <div class="small mt-2" style="color: var(--ink-muted);">
+                    <strong>Pro-rata earned:</strong> Assumes every ৳ 1 of EMI collected carries an equal share of that deal's EMI profit.<br>
+                    <strong>Realized (cost-recovered):</strong> Counts profit only after a deal's Down Payment + EMIs collected exceed its Cash Market Price.
+                  </div>
+                </details>
+
+                <div class="stats-profit-grid tabular mb-3">
+                  <div class="stats-invest-tile is-accent">
+                    <div class="stats-kpi-label">Total expected profit</div>
+                    <div class="fs-5 fw-bold" style="color: var(--accent-text);">
+                      ৳ {{ formatTaka(businessStats.profitBreakdown.expectedProfit) }}
+                    </div>
+                    <div class="small" style="color: var(--ink-muted);">
+                      +{{ businessStats.investmentSummary.roiPct }}% ROI · +{{ businessStats.investmentSummary.marginOnCashValuePct }}% on cash value
+                    </div>
+                  </div>
+
+                  <div class="stats-invest-tile is-profit">
+                    <div class="stats-kpi-label">Pro-rata profit earned</div>
+                    <div class="fs-5 fw-bold" style="color: var(--profit-ink);">
+                      ৳ {{ formatTaka(businessStats.profitBreakdown.proRataProfitEarned) }}
+                    </div>
+                    <div class="small" style="color: var(--ink-muted);">
+                      {{ businessStats.profitBreakdown.proRataEarnedPct }}% earned · ৳ {{ formatTaka(businessStats.profitBreakdown.profitPerThousandEmi) }} per ৳ 1,000 EMI
+                    </div>
+                  </div>
+
+                  <div class="stats-invest-tile is-teal">
+                    <div class="stats-kpi-label">Realized (cost-recovered)</div>
+                    <div class="fs-5 fw-bold" style="color: light-dark(#0F766E, #5EEAD4);">
+                      ৳ {{ formatTaka(businessStats.profitBreakdown.costFirstRealizedProfit) }}
+                    </div>
+                    <div class="small" style="color: var(--ink-muted);">
+                      {{ businessStats.profitBreakdown.costFirstRealizedPct }}% · above cash cost on {{ businessStats.investmentSummary.profitableDealsCount }} {{ businessStats.investmentSummary.profitableDealsCount === 1 ? 'deal' : 'deals' }}
+                    </div>
+                  </div>
+
+                  <div
+                    class="stats-invest-tile"
+                    :class="{ 'is-warn': businessStats.profitBreakdown.overdueProfitAtRisk > 0 }"
+                  >
+                    <div class="stats-kpi-label">Pending profit in dues</div>
+                    <div
+                      class="fs-5 fw-bold"
+                      :style="{ color: businessStats.profitBreakdown.overdueProfitAtRisk > 0 ? 'var(--warn-ink)' : 'var(--ink)' }"
+                    >
+                      ৳ {{ formatTaka(businessStats.profitBreakdown.pendingProfit) }}
+                    </div>
+                    <div class="small" style="color: var(--ink-muted);">
+                      {{ businessStats.profitBreakdown.pendingProfitPct }}% remaining<template v-if="businessStats.profitBreakdown.overdueProfitAtRisk > 0"> · ৳ {{ formatTaka(businessStats.profitBreakdown.overdueProfitAtRisk) }} in overdue EMIs</template>
+                    </div>
+                  </div>
+                </div>
+
+                <div
+                  class="stats-book-bar mb-2"
+                  role="img"
+                  :aria-label="'Profit pipeline breakdown of ৳ ' + formatTaka(businessStats.profitBreakdown.expectedProfit)"
+                >
+                  <div
+                    v-for="seg in businessStats.profitBreakdown.profitSegments"
+                    :key="seg.key"
+                    v-show="seg.amount > 0"
+                    class="stats-book-seg"
+                    :style="{ width: seg.widthPct + '%', backgroundColor: seg.color }"
+                  ></div>
+                </div>
+
+                <dl class="stats-book-legend tabular mb-3">
+                  <div v-for="seg in businessStats.profitBreakdown.profitSegments" :key="seg.key" class="stats-book-legend-item">
+                    <dt class="stats-legend-dt">
+                      <span class="stats-swatch" :style="{ backgroundColor: seg.color }" aria-hidden="true"></span>
+                      <span>{{ seg.label }}</span>
+                    </dt>
+                    <dd class="stats-legend-dd mb-0">৳ {{ formatTaka(seg.amount) }} ({{ seg.pct }}%)</dd>
+                  </div>
+                </dl>
+
+                <div class="stats-profit-charts-grid mb-3">
+                  <div class="stats-profit-pane d-flex flex-column">
+                    <div class="d-flex justify-content-between align-items-baseline gap-2 mb-2">
+                      <h4 class="small fw-bold mb-0">Earned vs Pending Profit</h4>
+                      <span class="small tabular" style="color: var(--ink-muted);">৳ {{ formatTaka(businessStats.profitBreakdown.expectedProfit) }}</span>
+                    </div>
+                    <div class="stats-profit-donut-wrap my-auto">
+                      <canvas
+                        ref="profitSplitChartRef"
+                        role="img"
+                        aria-label="Breakdown of realized, pro-rata earned, on-track pending, and overdue-risk EMI profit"
+                      ></canvas>
+                      <div class="stats-donut-center">
+                        <div class="fs-5 fw-bold lh-1 tabular">{{ businessStats.profitBreakdown.proRataEarnedPct }}%</div>
+                        <div class="small lh-sm" style="color: var(--ink-muted);">earned</div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="stats-profit-pane">
+                    <div class="d-flex flex-wrap justify-content-between align-items-baseline gap-2 mb-2">
+                      <h4 class="small fw-bold mb-0">Pro-Rata Profit Collected (6m)</h4>
+                      <span class="small" style="color: var(--ink-muted);">Principal vs profit per month + cumulative profit curve</span>
+                    </div>
+                    <figure class="mb-0">
+                      <div class="stats-chart-canvas-wrap stats-chart-canvas-trend">
+                        <canvas
+                          ref="proRataTrendChartRef"
+                          role="img"
+                          aria-label="Monthly principal recovered versus pro-rata EMI profit collected with cumulative profit curve over the last 6 months"
+                        ></canvas>
+                      </div>
+                    </figure>
+                  </div>
+                </div>
+
+                <div v-if="businessStats.profitBreakdown.dealProfits.length > 0" class="table-responsive">
+                  <table class="table table-sm table-hover align-middle mb-0 small">
+                    <caption class="visually-hidden">Top deals by expected EMI profit</caption>
+                    <thead>
+                      <tr>
+                        <th scope="col">Customer / Item</th>
+                        <th scope="col" class="text-end">Expected Profit</th>
+                        <th scope="col" class="text-end">Pro-Rata Earned</th>
+                        <th scope="col">Status</th>
+                        <th scope="col" class="text-end">ROI</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr v-for="d in businessStats.profitBreakdown.dealProfits" :key="d.customerId">
+                        <th scope="row" class="fw-semibold">
+                          <button
+                            type="button"
+                            class="btn btn-link p-0 text-start fw-bold text-decoration-none"
+                            style="color: var(--ink);"
+                            @click="openDetailDialog(d.customerId)"
+                          >
+                            {{ d.customerName }}
+                          </button>
+                          <div class="small fw-normal" style="color: var(--ink-muted);">{{ d.product }}</div>
+                        </th>
+                        <td class="text-end tabular fw-bold">৳ {{ formatTaka(d.expectedProfit) }}</td>
+                        <td class="text-end tabular">
+                          ৳ {{ formatTaka(d.proRataEarned) }}
+                          <span style="color: var(--ink-muted);">({{ d.earnedPct }}%)</span>
+                        </td>
+                        <td>
+                          <span class="status-pill" :class="d.isCostRecovered ? 'status-paid' : 'status-upcoming'">
+                            {{ d.isCostRecovered ? 'Realized' : 'Recovering' }}
+                          </span>
+                        </td>
+                        <td class="text-end tabular fw-semibold" style="color: var(--accent-text);">+{{ d.roiPct }}%</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </template>
+            </div>
+          </div>
+          <!-- END SUB-TAB 2: PROFIT -->
+
+          <!-- SUB-TAB 3: CASHFLOW (Live Scrollable Monthly Collections & Expected EMI Inflows) -->
+          <div v-show="statsSubTab === 'cashflow'" role="tabpanel" aria-labelledby="stats-subtab-cashflow" class="stats-charts-grid mb-3">
+            <!-- Monthly Collections -->
             <div class="ledger-card p-3">
-              <div class="d-flex flex-wrap align-items-baseline justify-content-between gap-2 mb-1">
+              <div class="d-flex flex-wrap align-items-baseline justify-content-between gap-2 mb-2">
                 <h2 class="h6 fw-bold mb-0">
                   <i class="bi bi-bar-chart-line me-2" aria-hidden="true"></i>Monthly Collections
                 </h2>
                 <span class="small fw-semibold tabular" style="color: var(--profit-ink);">
-                  {{ businessStats.monthlyCollections[0].shortLabel }} – {{ businessStats.monthlyCollections[5].fullLabel }}: ৳ {{ formatTaka(businessStats.totalLast6MonthsCollected) }}
+                  {{ colVisibleMeta.rangeLabel || (businessStats.monthlyCollections[0].shortLabel + ' – ' + businessStats.monthlyCollections[5].fullLabel) }}: ৳ {{ formatTaka(colVisibleMeta.rangeLabel ? colVisibleMeta.total : businessStats.totalLast6MonthsCollected) }}
                 </span>
+              </div>
+
+              <div class="stats-chart-toolbar mb-2">
+                <div class="stats-tool-group" role="group" aria-label="Scroll collections timeline">
+                  <button
+                    type="button"
+                    class="stats-tool-btn"
+                    aria-label="Scroll collections left to older months"
+                    :disabled="!colVisibleMeta.canLeft"
+                    @click="panTimeline('col', -1)"
+                  >
+                    <i class="bi bi-chevron-left" aria-hidden="true"></i>
+                  </button>
+                  <button
+                    type="button"
+                    class="stats-tool-btn"
+                    @click="jumpTimelineToday('col', true)"
+                  >
+                    Today
+                  </button>
+                  <button
+                    type="button"
+                    class="stats-tool-btn"
+                    aria-label="Scroll collections right to newer months"
+                    :disabled="!colVisibleMeta.canRight"
+                    @click="panTimeline('col', 1)"
+                  >
+                    <i class="bi bi-chevron-right" aria-hidden="true"></i>
+                  </button>
+                </div>
+
+                <div class="stats-tool-group" role="group" aria-label="Collections zoom window">
+                  <button
+                    type="button"
+                    class="stats-tool-btn tabular"
+                    :class="{ 'is-active': colChartZoom === '6m' }"
+                    :aria-pressed="colChartZoom === '6m' ? 'true' : 'false'"
+                    @click="setTimelineZoom('col', '6m')"
+                  >
+                    6M
+                  </button>
+                  <button
+                    type="button"
+                    class="stats-tool-btn tabular"
+                    :class="{ 'is-active': colChartZoom === '12m' }"
+                    :aria-pressed="colChartZoom === '12m' ? 'true' : 'false'"
+                    @click="setTimelineZoom('col', '12m')"
+                  >
+                    12M
+                  </button>
+                  <button
+                    type="button"
+                    class="stats-tool-btn"
+                    :class="{ 'is-active': colChartZoom === 'all' }"
+                    :aria-pressed="colChartZoom === 'all' ? 'true' : 'false'"
+                    @click="setTimelineZoom('col', 'all')"
+                  >
+                    All
+                  </button>
+                </div>
+
+                <div class="stats-tool-group ms-auto" role="group" aria-label="Collections chart type">
+                  <button
+                    type="button"
+                    class="stats-tool-btn"
+                    :class="{ 'is-active': colChartStyle === 'bar' }"
+                    :aria-pressed="colChartStyle === 'bar' ? 'true' : 'false'"
+                    @click="colChartStyle = 'bar'"
+                  >
+                    Bar
+                  </button>
+                  <button
+                    type="button"
+                    class="stats-tool-btn"
+                    :class="{ 'is-active': colChartStyle === 'line' }"
+                    :aria-pressed="colChartStyle === 'line' ? 'true' : 'false'"
+                    @click="colChartStyle = 'line'"
+                  >
+                    Line
+                  </button>
+                </div>
               </div>
 
               <div v-if="selectedCollectionMonth" class="stats-chart-readout tabular mb-2">
-                <span class="fw-bold">{{ selectedCollectionMonth.fullLabel }}:</span>
-                <span class="fw-bold">৳ {{ formatTaka(selectedCollectionMonth.amount) }}</span>
-                <span style="color: var(--ink-muted);">
-                  ({{ selectedCollectionMonth.count }} {{ selectedCollectionMonth.count === 1 ? 'payment' : 'payments' }} · Cash ৳ {{ formatTaka(selectedCollectionMonth.cash) }} · Digital ৳ {{ formatTaka(selectedCollectionMonth.digital) }})
-                </span>
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                  <div>
+                    <span class="fw-bold">{{ selectedCollectionMonth.fullLabel }}:</span>
+                    <span class="fw-bold ms-1">৳ {{ formatTaka(selectedCollectionMonth.amount) }}</span>
+                    <span
+                      v-if="selectedCollectionMonth.prevMonthDeltaPct !== null"
+                      class="badge badge-subtle border ms-1"
+                      :style="{ color: selectedCollectionMonth.prevMonthDeltaPct >= 0 ? 'var(--profit-ink)' : 'var(--danger-ink)' }"
+                    >
+                      {{ selectedCollectionMonth.prevMonthDeltaPct >= 0 ? '+' : '' }}{{ selectedCollectionMonth.prevMonthDeltaPct }}%
+                    </span>
+                  </div>
+                  <div class="small" style="color: var(--ink-muted);">
+                    {{ selectedCollectionMonth.count }} {{ selectedCollectionMonth.count === 1 ? 'payment' : 'payments' }} ·
+                    Cash ৳ {{ formatTaka(selectedCollectionMonth.cash) }} ·
+                    Digital ৳ {{ formatTaka(selectedCollectionMonth.digital) }}<template v-if="selectedCollectionMonth.profitCollected > 0"> · Est. profit ৳ {{ formatTaka(selectedCollectionMonth.profitCollected) }}</template>
+                  </div>
+                </div>
               </div>
 
               <figure class="mb-2">
-                <svg class="stats-svg-chart" viewBox="0 0 360 166" role="img" aria-labelledby="svgCollectionsTitle">
-                  <title id="svgCollectionsTitle">Monthly installment collections over the last 6 months</title>
-                  <line x1="12" y1="24" x2="348" y2="24" class="stats-svg-gridline" />
-                  <line x1="12" y1="78" x2="348" y2="78" class="stats-svg-gridline" />
-                  <line x1="12" y1="132" x2="348" y2="132" class="stats-svg-baseline" />
-                  <g
-                    v-for="(m, idx) in businessStats.monthlyCollections"
-                    :key="m.ym"
-                    class="stats-svg-col"
-                    @click="selectedCollectionIdx = idx"
-                  >
-                    <rect :x="18 + idx * 54" y="16" width="44" height="142" fill="transparent" />
-                    <rect
-                      v-if="m.barHeight > 0"
-                      :x="24 + idx * 54"
-                      :y="m.barY"
-                      width="32"
-                      :height="m.barHeight"
-                      rx="5"
-                      :class="['stats-bar-col', { 'is-selected': selectedCollectionIdx === idx }]"
-                    />
-                    <rect
-                      v-else
-                      :x="24 + idx * 54"
-                      y="129"
-                      width="32"
-                      height="3"
-                      rx="1.5"
-                      class="stats-bar-zero"
-                    />
-                    <text
-                      :x="40 + idx * 54"
-                      :y="Math.max(14, m.barY - 5)"
-                      text-anchor="middle"
-                      class="stats-svg-val tabular"
-                    >
-                      {{ m.amount > 0 ? formatCompactTaka(m.amount) : '0' }}
-                    </text>
-                    <text
-                      :x="40 + idx * 54"
-                      y="152"
-                      text-anchor="middle"
-                      :class="['stats-svg-axis', { 'is-selected': selectedCollectionIdx === idx }]"
-                    >
-                      {{ m.shortLabel }}
-                    </text>
-                  </g>
-                </svg>
-                <figcaption class="small mt-1" style="color: var(--ink-muted);">
-                  Select a month to inspect Cash vs Digital receipts.
+                <div
+                  ref="colViewportRef"
+                  class="stats-scroll-viewport"
+                  @scroll="onTimelineScroll('col')"
+                  @pointerdown="onTimelinePointerDown('col', $event)"
+                  @pointermove="onTimelinePointerMove($event)"
+                  @pointerup="onTimelinePointerUp($event)"
+                  @pointercancel="onTimelinePointerUp($event)"
+                  @wheel="onTimelineWheel('col', $event)"
+                >
+                  <div class="stats-scroll-inner" :style="{ width: colCanvasWidthCss }">
+                    <canvas
+                      ref="collectionsChartRef"
+                      role="img"
+                      aria-label="Scrollable monthly installment collections across past and current months broken down by Cash and Digital"
+                    ></canvas>
+                  </div>
+                </div>
+                <figcaption class="small mt-1 d-flex justify-content-between flex-wrap gap-1" style="color: var(--ink-muted);">
+                  <span>Swipe or drag left/right to browse history · tap any month for details.</span>
+                  <span v-if="businessStats.avgMonthlyCollectionNonZero > 0" class="tabular">Avg active month: ৳ {{ formatTaka(businessStats.avgMonthlyCollectionNonZero) }}</span>
                 </figcaption>
               </figure>
 
-              <div class="stats-month-chips" role="group" aria-label="Select collected month">
-                <button
-                  v-for="(m, idx) in businessStats.monthlyCollections"
-                  :key="m.ym"
-                  type="button"
-                  class="chip-btn tabular"
-                  :class="{ 'is-active': selectedCollectionIdx === idx }"
-                  :aria-pressed="selectedCollectionIdx === idx ? 'true' : 'false'"
-                  @click="selectedCollectionIdx = idx"
-                >
-                  {{ m.shortLabel }}
-                </button>
+              <div v-if="selectedCollectionMonth" class="stats-month-drilldown tabular">
+                <div v-if="selectedCollectionMonth.payments.length === 0" class="p-2 text-center small" style="color: var(--ink-muted);">
+                  No payments recorded in {{ selectedCollectionMonth.fullLabel }}.
+                </div>
+                <div v-for="p in selectedCollectionMonth.payments" :key="p.id || (p.paymentDate + p.customerId)" class="stats-drill-row">
+                  <div class="min-w-0">
+                    <button
+                      type="button"
+                      class="btn btn-link btn-sm p-0 fw-bold text-decoration-none text-start"
+                      style="color: var(--ink);"
+                      @click="openDetailDialog(p.customerId)"
+                    >
+                      {{ p.customerName }}
+                    </button>
+                    <div class="small text-truncate" style="color: var(--ink-muted);">
+                      {{ formatShortDate(p.paymentDate) }} · {{ p.method }}<template v-if="p.product"> · {{ p.product }}</template>
+                    </div>
+                  </div>
+                  <div class="fw-bold flex-shrink-0" style="color: var(--profit-ink);">৳ {{ formatTaka(p.amount) }}</div>
+                </div>
               </div>
             </div>
 
+            <!-- Expected EMI Inflows -->
             <div class="ledger-card p-3">
-              <div class="d-flex flex-wrap align-items-baseline justify-content-between gap-2 mb-1">
+              <div class="d-flex flex-wrap align-items-baseline justify-content-between gap-2 mb-2">
                 <h2 class="h6 fw-bold mb-0">
                   <i class="bi bi-calendar-check me-2" aria-hidden="true"></i>Expected EMI Inflows
                 </h2>
@@ -1146,91 +1581,289 @@
                     Backlog: ৳ {{ formatTaka(businessStats.overdueBacklog.amount) }}
                   </span>
                   <span class="small fw-semibold tabular" style="color: var(--accent-text);">
-                    {{ businessStats.monthlyForecast[0].shortLabel }} – {{ businessStats.monthlyForecast[5].fullLabel }}: ৳ {{ formatTaka(businessStats.totalNext6MonthsExpected) }}
+                    {{ forVisibleMeta.rangeLabel || (businessStats.monthlyForecast[0].shortLabel + ' – ' + businessStats.monthlyForecast[5].fullLabel) }}: ৳ {{ formatTaka(forVisibleMeta.rangeLabel ? forVisibleMeta.dueTotal : businessStats.totalNext6MonthsExpected) }} due
                   </span>
                 </div>
               </div>
 
+              <div class="stats-chart-toolbar mb-2">
+                <div class="stats-tool-group" role="group" aria-label="Scroll EMI inflows timeline">
+                  <button
+                    type="button"
+                    class="stats-tool-btn"
+                    aria-label="Scroll forecast left to past months"
+                    :disabled="!forVisibleMeta.canLeft"
+                    @click="panTimeline('for', -1)"
+                  >
+                    <i class="bi bi-chevron-left" aria-hidden="true"></i>
+                  </button>
+                  <button
+                    type="button"
+                    class="stats-tool-btn"
+                    @click="jumpTimelineToday('for', true)"
+                  >
+                    Today
+                  </button>
+                  <button
+                    type="button"
+                    class="stats-tool-btn"
+                    aria-label="Scroll forecast right to future months"
+                    :disabled="!forVisibleMeta.canRight"
+                    @click="panTimeline('for', 1)"
+                  >
+                    <i class="bi bi-chevron-right" aria-hidden="true"></i>
+                  </button>
+                </div>
+
+                <div class="stats-tool-group" role="group" aria-label="Forecast zoom window">
+                  <button
+                    type="button"
+                    class="stats-tool-btn tabular"
+                    :class="{ 'is-active': forChartZoom === '6m' }"
+                    :aria-pressed="forChartZoom === '6m' ? 'true' : 'false'"
+                    @click="setTimelineZoom('for', '6m')"
+                  >
+                    6M
+                  </button>
+                  <button
+                    type="button"
+                    class="stats-tool-btn tabular"
+                    :class="{ 'is-active': forChartZoom === '12m' }"
+                    :aria-pressed="forChartZoom === '12m' ? 'true' : 'false'"
+                    @click="setTimelineZoom('for', '12m')"
+                  >
+                    12M
+                  </button>
+                  <button
+                    type="button"
+                    class="stats-tool-btn"
+                    :class="{ 'is-active': forChartZoom === 'all' }"
+                    :aria-pressed="forChartZoom === 'all' ? 'true' : 'false'"
+                    @click="setTimelineZoom('for', 'all')"
+                  >
+                    All
+                  </button>
+                </div>
+
+                <div class="stats-tool-group ms-auto" role="group" aria-label="Forecast chart type">
+                  <button
+                    type="button"
+                    class="stats-tool-btn"
+                    :class="{ 'is-active': forChartStyle === 'bar' }"
+                    :aria-pressed="forChartStyle === 'bar' ? 'true' : 'false'"
+                    @click="forChartStyle = 'bar'"
+                  >
+                    Bar
+                  </button>
+                  <button
+                    type="button"
+                    class="stats-tool-btn"
+                    :class="{ 'is-active': forChartStyle === 'line' }"
+                    :aria-pressed="forChartStyle === 'line' ? 'true' : 'false'"
+                    @click="forChartStyle = 'line'"
+                  >
+                    Line
+                  </button>
+                </div>
+              </div>
+
               <div v-if="selectedForecastMonth" class="stats-chart-readout tabular mb-2">
-                <span class="fw-bold">{{ selectedForecastMonth.fullLabel }}:</span>
-                <span class="fw-bold">৳ {{ formatTaka(selectedForecastMonth.expected) }}</span>
-                <span style="color: var(--ink-muted);">
-                  ({{ selectedForecastMonth.installments }} scheduled {{ selectedForecastMonth.installments === 1 ? 'installment' : 'installments' }})
-                </span>
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                  <div>
+                    <span class="fw-bold">{{ selectedForecastMonth.fullLabel }}:</span>
+                    <span class="fw-bold ms-1" style="color: var(--accent-text);">৳ {{ formatTaka(selectedForecastMonth.expected) }} due</span>
+                  </div>
+                  <div class="small" style="color: var(--ink-muted);">
+                    Paid ৳ {{ formatTaka(selectedForecastMonth.paidAmount) }} / Scheduled ৳ {{ formatTaka(selectedForecastMonth.scheduledTotal) }} ·
+                    {{ selectedForecastMonth.installments }}/{{ selectedForecastMonth.totalInstallments }} unpaid<template v-if="selectedForecastMonth.collectionEfficiencyPct !== null"> · <strong>Efficiency {{ selectedForecastMonth.collectionEfficiencyPct }}%</strong></template>
+                  </div>
+                </div>
               </div>
 
               <figure class="mb-2">
-                <svg class="stats-svg-chart" viewBox="0 0 360 166" role="img" aria-labelledby="svgForecastTitle">
-                  <title id="svgForecastTitle">Expected scheduled EMI collections over the next 6 months</title>
-                  <line x1="12" y1="24" x2="348" y2="24" class="stats-svg-gridline" />
-                  <line x1="12" y1="78" x2="348" y2="78" class="stats-svg-gridline" />
-                  <line x1="12" y1="132" x2="348" y2="132" class="stats-svg-baseline" />
-                  <g
-                    v-for="(m, idx) in businessStats.monthlyForecast"
-                    :key="m.ym"
-                    class="stats-svg-col"
-                    @click="selectedForecastIdx = idx"
-                  >
-                    <rect :x="18 + idx * 54" y="16" width="44" height="142" fill="transparent" />
-                    <rect
-                      v-if="m.barHeight > 0"
-                      :x="24 + idx * 54"
-                      :y="m.barY"
-                      width="32"
-                      :height="m.barHeight"
-                      rx="5"
-                      :class="['stats-bar-forecast', { 'is-selected': selectedForecastIdx === idx }]"
-                    />
-                    <rect
-                      v-else
-                      :x="24 + idx * 54"
-                      y="129"
-                      width="32"
-                      height="3"
-                      rx="1.5"
-                      class="stats-bar-zero"
-                    />
-                    <text
-                      :x="40 + idx * 54"
-                      :y="Math.max(14, m.barY - 5)"
-                      text-anchor="middle"
-                      class="stats-svg-val tabular"
-                    >
-                      {{ m.expected > 0 ? formatCompactTaka(m.expected) : '0' }}
-                    </text>
-                    <text
-                      :x="40 + idx * 54"
-                      y="152"
-                      text-anchor="middle"
-                      :class="['stats-svg-axis', { 'is-selected': selectedForecastIdx === idx }]"
-                    >
-                      {{ m.shortLabel }}
-                    </text>
-                  </g>
-                </svg>
+                <div
+                  ref="forViewportRef"
+                  class="stats-scroll-viewport"
+                  @scroll="onTimelineScroll('for')"
+                  @pointerdown="onTimelinePointerDown('for', $event)"
+                  @pointermove="onTimelinePointerMove($event)"
+                  @pointerup="onTimelinePointerUp($event)"
+                  @pointercancel="onTimelinePointerUp($event)"
+                  @wheel="onTimelineWheel('for', $event)"
+                >
+                  <div class="stats-scroll-inner" :style="{ width: forCanvasWidthCss }">
+                    <canvas
+                      ref="forecastChartRef"
+                      role="img"
+                      aria-label="Scrollable scheduled and expected EMI inflows across past and future months"
+                    ></canvas>
+                  </div>
+                </div>
                 <figcaption class="small mt-1" style="color: var(--ink-muted);">
-                  Upcoming due dates excluding prior-month overdue backlog.
+                  Swipe left for past months (Paid/Overdue) or right for future EMI inflows.
                 </figcaption>
               </figure>
 
-              <div class="stats-month-chips" role="group" aria-label="Select forecast month">
-                <button
-                  v-for="(m, idx) in businessStats.monthlyForecast"
-                  :key="m.ym"
-                  type="button"
-                  class="chip-btn tabular"
-                  :class="{ 'is-active': selectedForecastIdx === idx }"
-                  :aria-pressed="selectedForecastIdx === idx ? 'true' : 'false'"
-                  @click="selectedForecastIdx = idx"
-                >
-                  {{ m.shortLabel }}
-                </button>
+              <div v-if="selectedForecastMonth" class="stats-month-drilldown tabular">
+                <div v-if="selectedForecastMonth.items.length === 0" class="p-2 text-center small" style="color: var(--ink-muted);">
+                  No installments scheduled in {{ selectedForecastMonth.fullLabel }}.
+                </div>
+                <div v-for="row in selectedForecastMonth.items" :key="row.customerId + '_' + row.dueDate" class="stats-drill-row">
+                  <div class="min-w-0">
+                    <button
+                      type="button"
+                      class="btn btn-link btn-sm p-0 fw-bold text-decoration-none text-start"
+                      style="color: var(--ink);"
+                      @click="openDetailDialog(row.customerId)"
+                    >
+                      {{ row.customerName }}
+                    </button>
+                    <div class="small text-truncate" style="color: var(--ink-muted);">
+                      {{ formatShortDate(row.dueDate) }}<template v-if="row.product"> · {{ row.product }}</template>
+                    </div>
+                  </div>
+                  <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                    <div class="text-end">
+                      <div class="fw-bold" :style="{ color: row.due > 0 ? (row.isOverdue ? 'var(--danger-ink)' : 'var(--ink)') : 'var(--profit-ink)' }">
+                        {{ row.due > 0 ? '৳ ' + formatTaka(row.due) : '৳ ' + formatTaka(row.paid) }}
+                      </div>
+                      <span
+                        class="status-pill"
+                        :class="row.due === 0 ? 'status-paid' : (row.isOverdue ? 'status-overdue' : (row.isDueToday ? 'status-soon' : 'status-upcoming'))"
+                      >
+                        {{ row.due === 0 ? 'Paid' : (row.isOverdue ? 'Overdue' : (row.isDueToday ? 'Due today' : 'Due')) }}
+                      </span>
+                    </div>
+                    <button
+                      v-if="row.due > 0"
+                      type="button"
+                      class="btn btn-sm btn-collect py-0 px-2"
+                      @click="openPaymentDialog(row.customerId)"
+                    >
+                      Collect
+                    </button>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
 
-          <!-- Row 3: Top Active Balances -->
-          <div class="ledger-card">
+          <!-- SUB-TAB 4: RISK (Overdue Aging, Watchlist & Highest Remaining Balances) -->
+          <div v-show="statsSubTab === 'risk'" role="tabpanel" aria-labelledby="stats-subtab-risk">
+            <!-- Overdue Aging Breakdown -->
+            <div class="ledger-card p-3 mb-3">
+              <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                <h2 class="h6 fw-bold mb-0">
+                  <i class="bi bi-hourglass-split me-2" aria-hidden="true"></i>Overdue Aging
+                </h2>
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                  <span class="badge badge-subtle border" style="color: var(--ink-muted);">All-time overdue</span>
+                  <span
+                    class="badge badge-subtle border tabular"
+                    :style="{ color: businessStats.totalOverdue > 0 ? 'var(--danger-ink)' : 'var(--profit-ink)' }"
+                  >
+                    PAR {{ businessStats.parPct }}%
+                  </span>
+                </div>
+              </div>
+
+              <div v-if="businessStats.agingTotal === 0" class="p-3 text-center small" style="color: var(--profit-ink);">
+                <i class="bi bi-check-circle me-1" aria-hidden="true"></i>No overdue installments — portfolio is clean.
+              </div>
+              <template v-else>
+                <div class="stats-aging-grid tabular mb-3">
+                  <div v-for="b in businessStats.agingBuckets" :key="b.key" class="stats-invest-tile" :class="{ 'is-warn': b.amount > 0 }">
+                    <div class="stats-kpi-label">{{ b.label }}</div>
+                    <div class="fs-6 fw-bold">৳ {{ formatTaka(b.amount) }}</div>
+                    <div class="small" style="color: var(--ink-muted);">{{ b.count }} EMIs ({{ b.pct }}%)</div>
+                  </div>
+                </div>
+                <figure class="mb-0">
+                  <div class="stats-chart-canvas-wrap stats-chart-canvas-aging">
+                    <canvas
+                      ref="agingChartRef"
+                      role="img"
+                      aria-label="Overdue installment amounts grouped by days overdue"
+                    ></canvas>
+                  </div>
+                </figure>
+              </template>
+            </div>
+
+            <!-- Customer Risk Watchlist -->
+            <div class="ledger-card mb-3">
+              <div class="ledger-card-head d-flex align-items-center justify-content-between gap-2">
+                <h2 class="h6 mb-0">
+                  <i class="bi bi-shield-exclamation me-2" aria-hidden="true"></i>Customer Risk Watchlist
+                </h2>
+                <span class="small tabular" style="color: var(--ink-muted);">{{ businessStats.riskCustomers.length }} needing attention</span>
+              </div>
+              <div v-if="businessStats.riskCustomers.length === 0" class="p-3 text-center small" style="color: var(--profit-ink);">
+                No customers are overdue or due today.
+              </div>
+              <div v-else class="table-responsive">
+                <table class="table table-sm table-hover align-middle mb-0 small">
+                  <caption class="visually-hidden">Customers ranked by overdue days and amount</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Customer / Item</th>
+                      <th scope="col">Severity</th>
+                      <th scope="col" class="text-end">Due Now</th>
+                      <th scope="col" class="text-end">Total Remaining</th>
+                      <th scope="col" class="text-end">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr v-for="rc in businessStats.riskCustomers" :key="rc.customerId">
+                      <th scope="row" class="fw-semibold">
+                        <button
+                          type="button"
+                          class="btn btn-link p-0 text-start fw-bold text-decoration-none"
+                          style="color: var(--ink);"
+                          @click="openDetailDialog(rc.customerId)"
+                        >
+                          {{ rc.customerName }}
+                        </button>
+                        <div class="small fw-normal" style="color: var(--ink-muted);">
+                          {{ rc.product }}<template v-if="rc.overdueDays > 0"> · {{ rc.overdueDays }}d late ({{ rc.overdueInstallments }} EMI)</template>
+                        </div>
+                      </th>
+                      <td>
+                        <span
+                          class="status-pill"
+                          :class="rc.riskLevel === 'high' ? 'status-overdue' : (rc.riskLevel === 'medium' ? 'status-soon' : 'status-upcoming')"
+                        >
+                          {{ rc.riskLevel === 'high' ? 'High (' + rc.overdueDays + 'd)' : (rc.riskLevel === 'medium' ? 'Medium (' + rc.overdueDays + 'd)' : 'Due today') }}
+                        </span>
+                      </td>
+                      <td class="text-end tabular fw-bold" :style="{ color: rc.overdueAmount > 0 ? 'var(--danger-ink)' : 'var(--warn-ink)' }">
+                        ৳ {{ formatTaka(rc.dueTillToday) }}
+                      </td>
+                      <td class="text-end tabular">৳ {{ formatTaka(rc.remainingDue) }}</td>
+                      <td class="text-end">
+                        <div class="d-inline-flex gap-1">
+                          <button type="button" class="btn btn-sm btn-collect py-0 px-2" @click="openPaymentDialog(rc.customerId)">Collect</button>
+                          <a
+                            v-if="phoneInfo(rc.phone)"
+                            :href="whatsAppReminderUrl(rc.ledger)"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            class="btn btn-sm btn-outline-success py-0 px-2"
+                            :aria-label="'WhatsApp reminder to ' + rc.customerName"
+                            title="WhatsApp reminder"
+                          >
+                            <i class="bi bi-whatsapp" aria-hidden="true"></i>
+                          </a>
+                        </div>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- Highest Remaining Balances -->
+            <div class="ledger-card">
             <div class="ledger-card-head d-flex align-items-center justify-content-between gap-2">
               <h2 id="stats-top-title" class="h6 mb-0">
                 <i class="bi bi-list-ol me-2" aria-hidden="true"></i>Highest Remaining Balances
@@ -1294,6 +1927,7 @@
                 </tbody>
               </table>
             </div>
+            </div>
           </div>
         </template>
       </section>
@@ -1314,7 +1948,9 @@
                   <input id="prefDefaultLmonth" v-model.number="settingsDraft.defaultLmonthPct" type="number" min="0" max="100" class="form-control tabular">
                 </div>
               </div>
-              <button type="button" class="btn btn-sm btn-accent mb-3" @click="saveShopPreferences">Save shop settings</button>
+              <button type="button" class="btn btn-sm btn-accent mb-3" :disabled="saving" @click="saveShopPreferences">
+                {{ saving ? 'Saving...' : 'Save shop settings' }}
+              </button>
 
               <div class="pt-3 border-top">
                 <fieldset>
@@ -1333,6 +1969,26 @@
                         @change="applyThemeChoice(opt.value)"
                       >
                       <label :for="'prefTheme_' + opt.value" class="radio-pill-label">{{ opt.label }}</label>
+                    </div>
+                  </div>
+                </fieldset>
+              </div>
+
+              <div class="pt-3 mt-3 border-top">
+                <fieldset>
+                  <legend class="form-label small fw-semibold mb-1">Receipt &amp; Reminder Language</legend>
+                  <div class="radio-pill-group">
+                    <div v-for="opt in langOptions" :key="opt.value">
+                      <input
+                        :id="'prefLang_' + opt.value"
+                        :checked="lang === opt.value"
+                        type="radio"
+                        name="prefLang"
+                        :value="opt.value"
+                        class="radio-pill-input"
+                        @change="setLang(opt.value)"
+                      >
+                      <label :for="'prefLang_' + opt.value" class="radio-pill-label">{{ opt.label }}</label>
                     </div>
                   </div>
                 </fieldset>
@@ -1531,6 +2187,9 @@
           <div class="d-flex flex-wrap gap-2">
             <button type="submit" class="btn btn-sm btn-accent" :disabled="syncState.syncing || !settingsDraft.sheetUrl">
               <i class="bi bi-arrow-repeat me-1"></i>Connect &amp; Sync
+            </button>
+            <button v-if="defaultSheetUrl && settingsDraft.sheetUrl !== defaultSheetUrl" type="button" class="btn btn-sm btn-outline-secondary" :disabled="syncState.syncing" @click="useDefaultSheet">
+              Use Default Sheet
             </button>
             <button v-if="settings.sheetUrl" type="button" class="btn btn-sm btn-outline-danger ms-auto" @click="disconnectSheet">
               Disconnect
@@ -1843,7 +2502,7 @@
     <!-- DIALOG 3: Collect Payment -->
     <dialog id="paymentDialog" ref="paymentDialogRef" class="native-dialog" closedby="closerequest" aria-labelledby="paymentDialogTitle">
       <div class="dialog-header p-3 border-bottom d-flex align-items-center justify-content-between gap-2">
-        <h2 id="paymentDialogTitle" class="h5 mb-0 fw-bold">Collect installment</h2>
+        <h2 id="paymentDialogTitle" class="h5 mb-0 fw-bold">{{ paymentForm.id ? 'Edit payment' : 'Collect installment' }}</h2>
         <button type="button" class="btn-close" @click="closeDialog('paymentDialogRef')" aria-label="Close"></button>
       </div>
 
@@ -1900,9 +2559,9 @@
               <button
                 type="button"
                 class="chip-btn tabular"
-                @click="paymentForm.amount = String(paymentTargetLedger.remainingDue)"
+                @click="paymentForm.amount = String(paymentTargetLedger.remainingDue + (paymentForm.id ? paymentForm.originalAmount : 0))"
               >
-                Full: ৳ {{ formatTaka(paymentTargetLedger.remainingDue) }}
+                Full: ৳ {{ formatTaka(paymentTargetLedger.remainingDue + (paymentForm.id ? paymentForm.originalAmount : 0)) }}
               </button>
             </div>
           </div>
@@ -1943,7 +2602,7 @@
         <div class="dialog-footer">
           <button type="button" class="btn btn-outline-secondary" :disabled="saving" @click="closeDialog('paymentDialogRef')">Cancel</button>
           <button type="submit" class="btn btn-accent px-4" :disabled="saving">
-            {{ saving ? 'Saving...' : 'Save payment' }}
+            {{ saving ? 'Saving...' : (paymentForm.id ? 'Save changes' : 'Save payment') }}
           </button>
         </div>
       </form>
@@ -1998,6 +2657,9 @@
             </a>
             <button type="button" class="btn btn-sm btn-outline-secondary" @click="openReceiptDialog(detailLedger.customer.id, null, 'ledger')">
               <i class="bi bi-receipt me-1"></i>Statement
+            </button>
+            <button type="button" class="btn btn-sm btn-outline-primary" @click="openReceiptDialog(detailLedger.customer.id, null, 'passbook')">
+              <i class="bi bi-book me-1"></i>Passbook
             </button>
           </div>
         </div>
@@ -2085,8 +2747,8 @@
           </button>
           <div v-else class="d-flex align-items-center gap-2 ms-auto">
             <span class="small fw-semibold" style="color: var(--danger-ink);">Delete all records?</span>
-            <button type="button" class="btn btn-sm btn-danger" @click="deleteCustomer(detailLedger.customer.id)">Confirm</button>
-            <button type="button" class="btn btn-sm btn-outline-secondary" @click="confirmDeleteCustomerId = null">Keep</button>
+            <button type="button" class="btn btn-sm btn-danger" :disabled="saving" @click="deleteCustomer(detailLedger.customer.id)">Confirm</button>
+            <button type="button" class="btn btn-sm btn-outline-secondary" :disabled="saving" @click="confirmDeleteCustomerId = null">Keep</button>
           </div>
         </div>
 
@@ -2149,15 +2811,18 @@
               </div>
             </div>
             <div class="d-flex align-items-center gap-1 flex-shrink-0">
-              <button type="button" class="btn btn-sm btn-outline-secondary" aria-label="Open payment receipt" @click="openReceiptDialog(detailLedger.customer.id, p, 'payment')">
+              <button type="button" class="btn btn-sm btn-outline-secondary" aria-label="Edit payment" title="Edit payment" @click="openEditPaymentDialog(p, true)">
+                <i class="bi bi-pencil"></i>
+              </button>
+              <button type="button" class="btn btn-sm btn-outline-secondary" aria-label="Open payment receipt" title="Open receipt" @click="openReceiptDialog(detailLedger.customer.id, p, 'payment')">
                 <i class="bi bi-receipt"></i>
               </button>
               <button v-if="confirmDeletePaymentId !== p.id" type="button" class="btn btn-sm btn-outline-danger" aria-label="Delete payment" @click="confirmDeletePaymentId = p.id">
                 <i class="bi bi-trash"></i>
               </button>
               <template v-else>
-                <button type="button" class="btn btn-sm btn-danger" @click="deletePayment(p.id)">Del</button>
-                <button type="button" class="btn btn-sm btn-outline-secondary" @click="confirmDeletePaymentId = null">No</button>
+                <button type="button" class="btn btn-sm btn-danger" :disabled="saving" @click="deletePayment(p.id)">Del</button>
+                <button type="button" class="btn btn-sm btn-outline-secondary" :disabled="saving" @click="confirmDeletePaymentId = null">No</button>
               </template>
             </div>
           </div>
@@ -2165,90 +2830,171 @@
       </div>
     </dialog>
 
-    <!-- DIALOG 5: Receipt / Statement Share -->
+    <!-- DIALOG 5: Receipt / Statement / Passbook Share -->
     <dialog id="receiptDialog" ref="receiptDialogRef" class="native-dialog" closedby="any" aria-labelledby="receiptDialogTitle">
       <div class="dialog-header p-3 border-bottom d-flex align-items-center justify-content-between gap-2">
-        <h2 id="receiptDialogTitle" class="h5 mb-0 fw-bold">
-          {{ receiptState.mode === 'payment' ? 'Payment receipt' : 'Customer ledger receipt' }}
+        <h2 id="receiptDialogTitle" class="h5 mb-0 fw-bold text-truncate">
+          {{ receiptState.mode === 'payment' ? receiptStrings.receiptTitle : (receiptState.mode === 'passbook' ? receiptStrings.passbookTitle : receiptStrings.statementTitle) }}
         </h2>
-        <button type="button" class="btn-close" @click="closeDialog('receiptDialogRef')" aria-label="Close"></button>
+        <div class="d-flex align-items-center gap-2 flex-shrink-0">
+          <div v-if="receiptState.mode !== 'payment'" class="btn-group btn-group-sm" role="group" aria-label="Document view">
+            <button type="button" class="btn" :class="receiptState.mode === 'ledger' ? 'btn-accent' : 'btn-outline-secondary'" @click="receiptState.mode = 'ledger'">Statement</button>
+            <button type="button" class="btn" :class="receiptState.mode === 'passbook' ? 'btn-accent' : 'btn-outline-secondary'" @click="receiptState.mode = 'passbook'">Passbook</button>
+          </div>
+          <button
+            type="button"
+            class="btn btn-sm btn-outline-secondary fw-semibold"
+            :aria-label="lang === 'en' ? 'Switch receipt language to Bengali' : 'Switch receipt language to English'"
+            @click="setLang(lang === 'en' ? 'bn' : 'en')"
+          >
+            {{ lang === 'en' ? 'বাংলা' : 'EN' }}
+          </button>
+          <button type="button" class="btn-close" @click="closeDialog('receiptDialogRef')" aria-label="Close"></button>
+        </div>
       </div>
 
       <div v-if="receiptLedger" class="dialog-body">
         <div class="printable-receipt">
-          <div class="text-center">
-            <div class="fw-bold fs-6">{{ settings.shopName || 'Shohag Shop' }}</div>
-            <div class="small" style="color: #52607A;">
-              {{ receiptState.mode === 'payment' ? 'Installment Payment Receipt' : 'Customer Due Statement' }}
+          <div class="d-flex align-items-start justify-content-between gap-2">
+            <div>
+              <div class="fw-bold fs-6">{{ settings.shopName || 'Shohag Shop' }}</div>
+              <div class="small" style="color: #52607A;">
+                {{ receiptState.mode === 'payment' ? receiptStrings.receiptSubtitle : (receiptState.mode === 'passbook' ? receiptStrings.passbookSubtitle : receiptStrings.statementSubtitle) }}
+              </div>
+              <div class="small tabular" style="color: #52607A;">{{ receiptStrings.date }}: {{ formatShortDate(today) }}</div>
             </div>
-            <div class="small tabular" style="color: #52607A;">Date: {{ formatShortDate(today) }}</div>
+            <span
+              v-if="receiptState.mode === 'passbook'"
+              class="passbook-stamp"
+              :class="receiptLedger.remainingDue === 0 ? 'is-paid' : (receiptLedger.overdueAmount > 0 ? 'is-overdue' : 'is-active')"
+            >
+              {{ receiptLedger.remainingDue === 0 ? receiptStrings.stampPaid : (receiptLedger.overdueAmount > 0 ? receiptStrings.stampOverdue : receiptStrings.stampActive) }}
+            </span>
           </div>
 
           <div class="receipt-divider"></div>
 
           <div class="receipt-line">
-            <span>Customer</span>
+            <span>{{ receiptStrings.customer }}</span>
             <strong>{{ receiptLedger.customer.name }}</strong>
           </div>
           <div v-if="receiptLedger.customer.phone" class="receipt-line">
-            <span>Phone</span>
+            <span>{{ receiptStrings.phone }}</span>
             <span class="tabular">{{ receiptLedger.customer.phone }}</span>
           </div>
           <div class="receipt-line">
-            <span>Item</span>
+            <span>{{ receiptStrings.item }}</span>
             <span>{{ receiptLedger.customer.product }}</span>
           </div>
+          <template v-if="receiptState.mode === 'passbook'">
+            <div class="receipt-line small" style="color: #52607A;">
+              <span>{{ receiptStrings.saleDate }}</span>
+              <span class="tabular">{{ formatShortDate(receiptLedger.customer.saleDate) }} · {{ receiptLedger.customer.months }} {{ receiptStrings.monthsUnit }}</span>
+            </div>
+            <div v-if="Number(receiptLedger.customer.marketPrice) > 0" class="receipt-line small" style="color: #52607A;">
+              <span>{{ receiptStrings.marketPrice }}</span>
+              <span class="tabular">৳ {{ formatTaka(receiptLedger.customer.marketPrice) }}</span>
+            </div>
+            <div v-if="Number(receiptLedger.customer.downPayment) > 0" class="receipt-line small" style="color: #52607A;">
+              <span>{{ receiptStrings.downPayment }}</span>
+              <span class="tabular">৳ {{ formatTaka(receiptLedger.customer.downPayment) }}</span>
+            </div>
+          </template>
 
           <div class="receipt-divider"></div>
 
           <template v-if="receiptState.mode === 'payment' && receiptState.payment">
             <div class="receipt-line">
-              <span>Paid amount</span>
+              <span>{{ receiptStrings.paidAmount }}</span>
               <strong class="tabular">৳ {{ formatTaka(receiptState.payment.amount) }}</strong>
             </div>
             <div class="receipt-line">
-              <span>Method</span>
+              <span>{{ receiptStrings.method }}</span>
               <span>{{ receiptState.payment.method }}</span>
             </div>
             <div class="receipt-line">
-              <span>Payment date</span>
+              <span>{{ receiptStrings.paymentDate }}</span>
               <span class="tabular">{{ formatShortDate(receiptState.payment.paymentDate) }}</span>
             </div>
             <div v-if="receiptState.payment.note" class="receipt-line">
-              <span>Note</span>
+              <span>{{ receiptStrings.note }}</span>
               <span>{{ receiptState.payment.note }}</span>
             </div>
             <div class="receipt-divider"></div>
           </template>
 
           <div class="receipt-line">
-            <span>Total due</span>
+            <span>{{ receiptStrings.totalDue }}</span>
             <span class="tabular">৳ {{ formatTaka(receiptLedger.customer.totalDue) }}</span>
           </div>
           <div class="receipt-line">
-            <span>Total paid</span>
+            <span>{{ receiptStrings.totalPaid }}</span>
             <span class="tabular">৳ {{ formatTaka(receiptLedger.totalPaid) }}</span>
           </div>
+          <div v-if="receiptState.mode === 'passbook' && receiptLedger.dueTillToday > 0" class="receipt-line fw-semibold" style="color: #B91C1C;">
+            <span>{{ receiptStrings.currentDue }}</span>
+            <span class="tabular">৳ {{ formatTaka(receiptLedger.dueTillToday) }}</span>
+          </div>
           <div class="receipt-line fw-bold fs-6 mt-1">
-            <span>Remaining due</span>
+            <span>{{ receiptStrings.remainingDue }}</span>
             <span class="tabular">৳ {{ formatTaka(receiptLedger.remainingDue) }}</span>
           </div>
           <div v-if="receiptLedger.nextDue" class="receipt-line small mt-1" style="color: #52607A;">
-            <span>Next due</span>
-            <span class="tabular">৳ {{ formatTaka(receiptLedger.nextDue.due) }} on {{ formatShortDate(receiptLedger.nextDue.dueDate) }}</span>
+            <span>{{ receiptStrings.nextDue }}</span>
+            <span class="tabular">৳ {{ formatTaka(receiptLedger.nextDue.due) }} ({{ formatShortDate(receiptLedger.nextDue.dueDate) }})</span>
           </div>
 
-          <template v-if="receiptState.mode === 'ledger' && receiptLedger.paymentsDesc.length">
+          <template v-if="receiptState.mode === 'passbook'">
             <div class="receipt-divider"></div>
-            <div class="fw-semibold small mb-1">Recent payments</div>
-            <div v-for="p in receiptLedger.paymentsDesc.slice(0, 5)" :key="p.id" class="receipt-line small">
+            <div class="fw-semibold small mb-1">{{ receiptStrings.emiSchedule }}</div>
+            <table class="passbook-table tabular">
+              <thead>
+                <tr>
+                  <th scope="col">{{ receiptStrings.colNo }}</th>
+                  <th scope="col">{{ receiptStrings.colDueDate }}</th>
+                  <th scope="col" class="text-end">{{ receiptStrings.colEmi }}</th>
+                  <th scope="col" class="text-end">{{ receiptStrings.colPaid }}</th>
+                  <th scope="col" class="text-end">{{ receiptStrings.colStatus }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="row in receiptLedger.schedule" :key="row.index">
+                  <td>{{ row.index }}</td>
+                  <td>{{ formatShortDate(row.dueDate) }}</td>
+                  <td class="text-end">৳{{ formatTaka(row.expected) }}</td>
+                  <td class="text-end">৳{{ formatTaka(row.paid) }}</td>
+                  <td class="text-end fw-semibold" :style="{ color: row.state === 'paid' ? '#15803D' : (row.isOverdue ? '#B91C1C' : (row.state === 'partial' || row.isDueToday ? '#B45309' : '#52607A')) }">
+                    {{ row.state === 'paid' ? receiptStrings.paid : (row.isOverdue ? receiptStrings.overdue : (row.state === 'partial' ? receiptStrings.partial : (row.isDueToday ? receiptStrings.dueToday : receiptStrings.upcoming))) }}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </template>
+
+          <template v-if="receiptState.mode !== 'payment' && receiptLedger.paymentsDesc.length">
+            <div class="receipt-divider"></div>
+            <div class="fw-semibold small mb-1">
+              {{ receiptState.mode === 'passbook' ? receiptStrings.paymentHistory : receiptStrings.recentPayments }}
+            </div>
+            <div
+              v-for="p in (receiptState.mode === 'passbook' ? receiptLedger.paymentsDesc : receiptLedger.paymentsDesc.slice(0, 5))"
+              :key="p.id"
+              class="receipt-line small"
+            >
               <span class="tabular">{{ formatShortDate(p.paymentDate) }} ({{ p.method }})</span>
               <span class="tabular">৳ {{ formatTaka(p.amount) }}</span>
             </div>
           </template>
+          <div v-else-if="receiptState.mode === 'passbook'" class="small mt-2" style="color: #52607A;">
+            {{ receiptStrings.noPayments }}
+          </div>
 
           <div class="receipt-divider"></div>
-          <div class="text-center small" style="color: #52607A;">Thank you!</div>
+          <div v-if="receiptState.mode === 'passbook'" class="passbook-sig">
+            <span>{{ receiptStrings.signature }}</span>
+            <span>{{ receiptStrings.thankYou }}</span>
+          </div>
+          <div v-else class="text-center small" style="color: #52607A;">{{ receiptStrings.thankYou }}</div>
         </div>
       </div>
 
