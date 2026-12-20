@@ -1,4 +1,4 @@
-/* Shohag Shop Customer Due Tracker — Network-Only Service Worker (No CacheStorage Persistence) */
+/* বিসমিল্লাহ টেলিকম Customer Due Tracker — Network-Only Service Worker (No CacheStorage Persistence) */
 
 self.addEventListener("install", () => {
   self.skipWaiting();

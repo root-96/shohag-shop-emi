@@ -1,7 +1,7 @@
 {
-  "name": "Shohag Shop Due Tracker",
+  "name": "বিসমিল্লাহ টেলিকম Due Tracker",
   "short_name": "Due Tracker",
-  "description": "Track customer installment dues, partial payments, overdue alerts, and Google Sheets sync for Shohag Shop.",
+  "description": "Track customer installment dues, partial payments, overdue alerts, and Google Sheets sync for বিসমিল্লাহ টেলিকম.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
