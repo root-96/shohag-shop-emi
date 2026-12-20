@@ -64,6 +64,7 @@ export function createStatsStore({
     const inv = s.investmentSummary || {}
     const bs = s.buyingSummary || {}
     const pb = s.profitBreakdown || {}
+    const car = s.capitalAtRisk || {}
     const shopName = (settings.shopName || DEFAULT_SHOP_NAME).trim()
     const lines = [
       `*${shopName}* — EMI Stats Snapshot (${formatShortDate(today.value)})`,
@@ -74,7 +75,10 @@ export function createStatsStore({
     ]
     if (bs.dealsWithBuyingPrice > 0) {
       lines.push(
-        `Internal Buying Cost (${bs.dealsWithBuyingPrice}/${s.totalCustomers} tracked): Buy Cost ৳ ${formatTaka(bs.totalBuyingCost)} | Net Outlaid ৳ ${formatTaka(bs.netCapitalOutlaid)}`
+        `${s.dateRange.label} Profit: Booked ৳ ${formatTaka(s.periodSummary.bookedCombinedProfit)} (${s.periodSummary.bookedTrackedCount} deals) | Collected True Profit ৳ ${formatTaka(s.periodSummary.collectedTrueProfit)}`
+      )
+      lines.push(
+        `Internal Buying Cost (${bs.dealsWithBuyingPrice}/${s.totalCustomers} tracked): Buy Cost ৳ ${formatTaka(bs.totalBuyingCost)} | Net Outlaid ৳ ${formatTaka(bs.netCapitalOutlaid)} | Capital at Risk ৳ ${formatTaka(car.amount || 0)} (${car.count || 0} overdue deals)`
       )
       lines.push(
         `Market Sale Profit: ৳ ${formatTaka(bs.totalRetailMargin)} (${bs.retailMarginSharePct}%) | EMI Charge Profit: ৳ ${formatTaka(bs.totalEmiChargeOnBuying)} (${bs.emiChargeSharePct}%) | Combined Profit: ৳ ${formatTaka(bs.totalTrueExpectedProfit)} (True ROI +${bs.trueRoiPct}%)`
@@ -109,17 +113,20 @@ export function createStatsStore({
     const inv = s.investmentSummary || {}
     const bs = s.buyingSummary || {}
     const pb = s.profitBreakdown || {}
+    const car = s.capitalAtRisk || {}
     const rows = [
       ['Section', 'Metric / Customer', 'Value / Item', 'Extra', 'Notes'],
       ['Summary', 'As of', formatShortDate(today.value), modeLabel.value, settings.shopName || DEFAULT_SHOP_NAME],
       ['Summary', 'Total Customers', s.totalCustomers, `${s.activeCount} active`, `${s.paidCount} paid off`],
       ['Summary', 'Total Remaining Due', s.totalRemainingDue, `Collection Rate ${s.collectionPct}%`, ''],
       ['Summary', 'Due Till Today', s.totalDueTillToday, `Overdue ${s.totalOverdue}`, `PAR ${s.parPct}%`],
-      ['Summary', `Date Range (${s.dateRange.label}) Collected`, s.periodSummary.collectedAmount, `${s.periodSummary.collectedCount} payments`, `Est profit ${pb.periodProfitCollected || 0}`],
+      ['Summary', `Date Range (${s.dateRange.label}) Collected`, s.periodSummary.collectedAmount, `${s.periodSummary.collectedCount} payments`, `True profit collected ${s.periodSummary.collectedTrueProfit || 0}`],
+      ['Summary (Internal)', `Date Range (${s.dateRange.label}) Profit Booked`, s.periodSummary.bookedCombinedProfit || 0, `${s.periodSummary.bookedTrackedCount || 0} tracked deals`, `Market ${s.periodSummary.bookedMarketProfit || 0} + EMI ${s.periodSummary.bookedEmiProfit || 0}`],
       ['Summary', 'Cash Value Sold (Market)', inv.totalMarketPrice || 0, `${inv.dealsWithMarketPrice || 0} tracked deals`, ''],
       ['Summary', 'Capital Invested', inv.totalPrincipalInvested || 0, `Cash returned ${inv.cashReturnedOnTracked || 0}`, `${inv.capitalRecoveredPct || 0}% recovered`],
       ['Summary', 'Expected EMI Profit', pb.expectedProfit || 0, `ROI +${inv.roiPct || 0}%`, `Pro-rata earned ${pb.proRataProfitEarned || 0}, Realized ${pb.costFirstRealizedProfit || 0}`],
       ['Summary (Internal)', 'Total Buying Cost', bs.totalBuyingCost || 0, `${bs.dealsWithBuyingPrice || 0} tracked deals`, `${bs.missingBuyingPriceCount || 0} missing`],
+      ['Summary (Internal)', 'Capital at Risk (Buy Cost Exposed)', car.amount || 0, `${car.count || 0} overdue deals below buy cost`, `${car.pctOfBuyingCost || 0}% of total buy cost`],
       ['Summary (Internal)', 'Profit at Market Sale Price', bs.totalRetailMargin || 0, `${bs.retailMarginSharePct || 0}% of combined profit`, `${bs.retailMarginOnCostPct || 0}% on buy cost`],
       ['Summary (Internal)', 'Profit by EMI Charge', bs.totalEmiChargeOnBuying || 0, `${bs.emiChargeSharePct || 0}% of combined profit`, `${bs.emiChargeOnCostPct || 0}% on buy cost`],
       ['Summary (Internal)', 'Combined Total Profit', bs.totalTrueExpectedProfit || 0, `True ROI ${bs.trueRoiPct || 0}%`, `Net margin ${bs.netMarginOnSalePct || 0}% on total sale`],

@@ -183,3 +183,82 @@ export function summarizeMonthlyForecast(monthlyForecast) {
   }
   return { maxMonthlyForecast, totalNext6MonthsExpected }
 }
+
+export function createSalesProfitTimeline(safeLedgers, currentMonthNum, currentYm) {
+  let minSaleMonthNum = currentMonthNum - 5
+  for (let i = 0; i < safeLedgers.length; i++) {
+    const c = safeLedgers[i]?.customer || {}
+    const mNum = ymToMonths(String(c.saleDate || '').slice(0, 7))
+    if (mNum !== null && mNum < minSaleMonthNum) minSaleMonthNum = mNum
+  }
+  const startMonth = Math.max(currentMonthNum - 23, Math.min(currentMonthNum - 5, minSaleMonthNum))
+  const salesProfitTimeline = []
+  const salesTimelineMap = Object.create(null)
+  for (let m = startMonth; m <= currentMonthNum; m++) {
+    const info = monthsToYmInfo(m)
+    const obj = {
+      ym: info.ym,
+      shortLabel: info.shortLabel,
+      shortWithYear: info.shortWithYear,
+      fullLabel: info.fullLabel,
+      isCurrentMonth: info.ym === currentYm,
+      dealsCount: 0,
+      buyTrackedCount: 0,
+      buyingCost: 0,
+      totalSellValue: 0,
+      marketProfit: 0,
+      emiProfit: 0,
+      combinedProfit: 0
+    }
+    salesProfitTimeline.push(obj)
+    salesTimelineMap[info.ym] = obj
+  }
+  return { salesProfitTimeline, salesTimelineMap }
+}
+
+export function createCapitalTimeline(safeLedgers, safePayments, currentMonthNum, currentYm) {
+  let minMonthNum = currentMonthNum - 5
+  for (let i = 0; i < safeLedgers.length; i++) {
+    const c = safeLedgers[i]?.customer || {}
+    const mNum = ymToMonths(String(c.saleDate || '').slice(0, 7))
+    if (mNum !== null && mNum < minMonthNum) minMonthNum = mNum
+  }
+  for (let j = 0; j < safePayments.length; j++) {
+    const pNum = ymToMonths(String(safePayments[j]?.paymentDate || '').slice(0, 7))
+    if (pNum !== null && pNum < minMonthNum) minMonthNum = pNum
+  }
+  const startMonth = Math.max(currentMonthNum - 23, Math.min(currentMonthNum - 5, minMonthNum))
+  const capitalTimeline = []
+  const capitalTimelineMap = Object.create(null)
+  for (let m = startMonth; m <= currentMonthNum; m++) {
+    const info = monthsToYmInfo(m)
+    const obj = {
+      ym: info.ym,
+      shortLabel: info.shortLabel,
+      shortWithYear: info.shortWithYear,
+      fullLabel: info.fullLabel,
+      isCurrentMonth: info.ym === currentYm,
+      cashOut: 0,
+      cashBack: 0,
+      downBack: 0,
+      emiBack: 0,
+      netFlow: 0,
+      cumulativeTiedUp: 0
+    }
+    capitalTimeline.push(obj)
+    capitalTimelineMap[info.ym] = obj
+  }
+  return { capitalTimeline, capitalTimelineMap }
+}
+
+export function finalizeCapitalTimeline(capitalTimeline, priorCashOut, priorCashBack) {
+  let runningOut = priorCashOut
+  let runningBack = priorCashBack
+  for (let i = 0; i < capitalTimeline.length; i++) {
+    const row = capitalTimeline[i]
+    row.netFlow = row.cashBack - row.cashOut
+    runningOut += row.cashOut
+    runningBack += row.cashBack
+    row.cumulativeTiedUp = Math.max(0, runningOut - runningBack)
+  }
+}

@@ -1,5 +1,5 @@
 <script setup>
-import { ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import Chart from 'chart.js/auto'
 import { useAppStore } from '../../composables/useAppStore.js'
 import { destroyChart, useChartLifecycle } from '../../composables/useChart.js'
@@ -11,17 +11,40 @@ const investmentChartRef = ref(null)
 const profitSplitChartRef = ref(null)
 const proRataTrendChartRef = ref(null)
 const dualProfitChartRef = ref(null)
+const salesTrendChartRef = ref(null)
+
+const showAdvancedBuying = ref(false)
+const showEmiProgress = ref(false)
+const hasBuyingPrice = computed(() => store.businessStats.value.buyingSummary.dealsWithBuyingPrice > 0)
 
 let investmentChart = null
 let profitSplitChart = null
 let proRataTrendChart = null
 let dualProfitChart = null
+let salesTrendChart = null
 
 function destroyCharts() {
   investmentChart = destroyChart(investmentChart)
   profitSplitChart = destroyChart(profitSplitChart)
   proRataTrendChart = destroyChart(proRataTrendChart)
   dualProfitChart = destroyChart(dualProfitChart)
+  salesTrendChart = destroyChart(salesTrendChart)
+}
+
+function onAdvancedBuyingToggle(e) {
+  showAdvancedBuying.value = Boolean(e?.target?.open)
+  if (showAdvancedBuying.value) nextTick(() => renderProfitCharts(true))
+  else dualProfitChart = destroyChart(dualProfitChart)
+}
+
+function onEmiProgressToggle(e) {
+  showEmiProgress.value = Boolean(e?.target?.open)
+  if (showEmiProgress.value) nextTick(() => renderProfitCharts(true))
+  else {
+    investmentChart = destroyChart(investmentChart)
+    profitSplitChart = destroyChart(profitSplitChart)
+    proRataTrendChart = destroyChart(proRataTrendChart)
+  }
 }
 
 function renderProfitCharts(animate = true) {
@@ -44,8 +67,105 @@ function renderProfitCharts(animate = true) {
   const pb = stats.profitBreakdown
   const mcList = stats.monthlyCollections || []
 
+  const salesTl = stats.salesProfitTimeline || []
+  if (bs?.dealsWithBuyingPrice > 0 && salesTl.length > 0 && salesTrendChartRef.value?.isConnected) {
+    salesTrendChart = destroyChart(salesTrendChart)
+    salesTrendChart = new Chart(salesTrendChartRef.value, {
+      type: 'bar',
+      data: {
+        labels: salesTl.map((m) => m.shortWithYear),
+        datasets: [
+          {
+            label: 'Market Sale Profit',
+            data: salesTl.map((m) => m.marketProfit || 0),
+            backgroundColor: palette.accent,
+            borderRadius: 4,
+            stack: 'profit',
+            yAxisID: 'y',
+            order: 2
+          },
+          {
+            label: 'EMI Charge Profit',
+            data: salesTl.map((m) => m.emiProfit || 0),
+            backgroundColor: palette.profit,
+            borderRadius: 4,
+            stack: 'profit',
+            yAxisID: 'y',
+            order: 2
+          },
+          {
+            type: 'line',
+            label: 'Buying Cost',
+            data: salesTl.map((m) => m.buyingCost || 0),
+            borderColor: palette.warn,
+            backgroundColor: palette.warn,
+            borderWidth: 2.25,
+            pointRadius: 3.5,
+            pointHoverRadius: 5,
+            tension: 0.3,
+            fill: false,
+            yAxisID: 'y1',
+            order: 1
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: { duration: animDuration },
+        plugins: {
+          legend: {
+            position: 'bottom',
+            labels: { color: palette.inkMuted, boxWidth: 10, boxHeight: 10, padding: 10, font: commonFont }
+          },
+          tooltip: {
+            ...commonTooltip,
+            mode: 'index',
+            intersect: false,
+            callbacks: {
+              title(items) {
+                const idx = items?.[0] ? items[0].dataIndex : -1
+                const row = idx >= 0 ? salesTl[idx] : null
+                return row ? `${row.fullLabel}${row.isCurrentMonth ? ' (Current)' : ''}` : ''
+              },
+              label(ctx) { return ` ${ctx.dataset.label}: ৳ ${formatTaka(ctx.parsed.y)}` },
+              footer(items) {
+                const idx = items?.[0] ? items[0].dataIndex : -1
+                const row = idx >= 0 ? salesTl[idx] : null
+                if (!row) return ''
+                return [
+                  `Deals sold: ${row.dealsCount} (${row.buyTrackedCount} with buy price)`,
+                  `Combined profit: ৳ ${formatTaka(row.combinedProfit)}`
+                ]
+              }
+            }
+          }
+        },
+        scales: {
+          x: { stacked: true, grid: { display: false }, border: { color: palette.grid }, ticks: { color: palette.inkMuted, font: commonFont } },
+          y: {
+            stacked: true,
+            beginAtZero: true,
+            grid: { color: palette.grid },
+            border: { display: false },
+            ticks: { color: palette.inkMuted, font: commonFont, callback: (v) => `৳ ${formatCompactTaka(v)}` }
+          },
+          y1: {
+            position: 'right',
+            beginAtZero: true,
+            grid: { drawOnChartArea: false },
+            border: { display: false },
+            ticks: { color: palette.warn, font: commonFont, callback: (v) => `৳ ${formatCompactTaka(v)}` }
+          }
+        }
+      }
+    })
+  } else {
+    salesTrendChart = destroyChart(salesTrendChart)
+  }
+
   const dualDeals = (bs?.trueDealProfits || []).filter((d) => d.marketPrice > 0).slice(0, 8)
-  if (dualDeals.length > 0 && dualProfitChartRef.value?.isConnected) {
+  if (showAdvancedBuying.value && dualDeals.length > 0 && dualProfitChartRef.value?.isConnected) {
     dualProfitChart = destroyChart(dualProfitChart)
     dualProfitChart = new Chart(dualProfitChartRef.value, {
       type: 'bar',
@@ -116,7 +236,8 @@ function renderProfitCharts(animate = true) {
     dualProfitChart = destroyChart(dualProfitChart)
   }
 
-  if (inv?.dealsWithMarketPrice > 0 && investmentChartRef.value?.isConnected) {
+  const shouldRenderEmiProgress = !bs?.dealsWithBuyingPrice || showEmiProgress.value
+  if (shouldRenderEmiProgress && inv?.dealsWithMarketPrice > 0 && investmentChartRef.value?.isConnected) {
     investmentChart = destroyChart(investmentChart)
     investmentChart = new Chart(investmentChartRef.value, {
       type: 'bar',
@@ -171,7 +292,7 @@ function renderProfitCharts(animate = true) {
     investmentChart = destroyChart(investmentChart)
   }
 
-  if (inv?.dealsWithMarketPrice > 0 && pb) {
+  if (shouldRenderEmiProgress && inv?.dealsWithMarketPrice > 0 && pb) {
     const activeProfitSegs = (pb.profitSegments || []).filter((seg) => seg.amount > 0)
     if (activeProfitSegs.length > 0 && profitSplitChartRef.value?.isConnected) {
       profitSplitChart = destroyChart(profitSplitChart)
@@ -450,82 +571,19 @@ useChartLifecycle(
           </dl>
         </template>
 
-        <div class="stats-invest-grid tabular mb-3">
-          <div class="stats-invest-tile">
-            <div class="stats-kpi-label">Total buying cost</div>
-            <div class="fs-5 fw-bold">৳ {{ store.formatTaka(store.businessStats.value.buyingSummary.totalBuyingCost) }}</div>
-            <div class="small" style="color: var(--ink-muted);">
-              Avg ৳ {{ store.formatTaka(store.businessStats.value.buyingSummary.avgBuyingCost) }}/deal · {{ store.businessStats.value.buyingSummary.dealsWithBuyingPrice }}/{{ store.businessStats.value.totalCustomers }} tracked
-            </div>
+        <details class="stats-explain-details mb-3">
+          <summary>
+            <i class="bi bi-info-circle me-1" aria-hidden="true"></i>How these profit numbers work
+          </summary>
+          <div class="small mt-2" style="color: var(--ink-muted);">
+            <strong>Market sale profit:</strong> Market price − Buy price (retail margin).<br>
+            <strong>EMI charge profit:</strong> Extra charged above the cash market price for installments.<br>
+            <strong>Combined total profit:</strong> (Down payment + Total EMI due) − Buy price.<br>
+            <strong>Pro-rata earned:</strong> Profit share of cash received so far (Down + EMIs).<br>
+            <strong>Realized:</strong> Profit counted only after a deal's cash received exceeds its buy price.<br>
+            <strong>True ROI:</strong> Combined profit ÷ Net capital outlaid (Buy price − Down payment).
           </div>
-
-          <div class="stats-invest-tile">
-            <div class="stats-kpi-label">Net capital outlaid</div>
-            <div class="fs-5 fw-bold">৳ {{ store.formatTaka(store.businessStats.value.buyingSummary.netCapitalOutlaid) }}</div>
-            <div class="small" style="color: var(--ink-muted);">Buying cost − Down payments</div>
-          </div>
-
-          <div class="stats-invest-tile" :class="store.businessStats.value.buyingSummary.unrecoveredBuyingCost > 0 ? 'is-warn' : 'is-profit'">
-            <div class="stats-kpi-label">
-              {{ store.businessStats.value.buyingSummary.unrecoveredBuyingCost > 0 ? 'Cost still unrecovered' : 'Net profit above buy cost' }}
-            </div>
-            <div
-              class="fs-5 fw-bold"
-              :style="{ color: store.businessStats.value.buyingSummary.unrecoveredBuyingCost > 0 ? 'var(--warn-ink)' : 'var(--profit-ink)' }"
-            >
-              ৳ {{ store.formatTaka(store.businessStats.value.buyingSummary.unrecoveredBuyingCost > 0 ? store.businessStats.value.buyingSummary.unrecoveredBuyingCost : store.businessStats.value.buyingSummary.realizedTrueProfit) }}
-            </div>
-            <div class="small" style="color: var(--ink-muted);">
-              <template v-if="store.businessStats.value.buyingSummary.projectedTrueBreakEven">
-                Est. break-even ~{{ store.businessStats.value.buyingSummary.projectedTrueBreakEven.months }}m ({{ store.businessStats.value.buyingSummary.projectedTrueBreakEven.targetLabel }})
-              </template>
-              <template v-else-if="store.businessStats.value.buyingSummary.unrecoveredBuyingCost > 0">
-                {{ store.businessStats.value.buyingSummary.buyingCostRecoveredPct }}% of buying cost recovered
-              </template>
-              <template v-else>All buying cost recovered</template>
-            </div>
-          </div>
-
-          <div class="stats-invest-tile" :class="store.businessStats.value.buyingSummary.overdueTrueProfitAtRisk > 0 ? 'is-warn' : 'is-profit'">
-            <div class="stats-kpi-label">Pro-rata combined profit earned</div>
-            <div class="fs-5 fw-bold" style="color: var(--profit-ink);">
-              ৳ {{ store.formatTaka(store.businessStats.value.buyingSummary.proRataTrueProfitEarned) }}
-            </div>
-            <div class="small" style="color: var(--ink-muted);">
-              {{ store.businessStats.value.buyingSummary.proRataTrueEarnedPct }}% earned · Realized ৳ {{ store.formatTaka(store.businessStats.value.buyingSummary.perDealRealizedTrueProfit) }}<template v-if="store.businessStats.value.buyingSummary.overdueTrueProfitAtRisk > 0"> · ৳ {{ store.formatTaka(store.businessStats.value.buyingSummary.overdueTrueProfitAtRisk) }} at risk</template>
-            </div>
-          </div>
-        </div>
-
-        <div class="stats-recovery-wrap tabular mb-3">
-          <div class="d-flex justify-content-between align-items-baseline gap-2 small mb-1 flex-wrap">
-            <span class="fw-semibold">Buying cost recovery (internal)</span>
-            <span style="color: var(--ink-muted);">
-              <strong>{{ store.businessStats.value.buyingSummary.buyingCostRecoveredPct }}%</strong>
-              (৳ {{ store.formatTaka(store.businessStats.value.buyingSummary.buyingTrackedReturned) }} / ৳ {{ store.formatTaka(store.businessStats.value.buyingSummary.totalBuyingCost) }})
-            </span>
-          </div>
-          <div
-            class="stats-recovery-bar"
-            role="img"
-            :aria-label="'Buying cost recovery ' + store.businessStats.value.buyingSummary.buyingCostRecoveredPct + '% of ৳ ' + store.formatTaka(store.businessStats.value.buyingSummary.totalBuyingCost)"
-          >
-            <div class="stats-recovery-fill" :style="{ width: store.businessStats.value.buyingSummary.buyingCostRecoveredPct + '%' }"></div>
-          </div>
-        </div>
-
-        <figure v-if="store.businessStats.value.buyingSummary.dealsWithBothBuyAndMarket > 0" class="mb-3">
-          <h3 class="small fw-bold mb-2">
-            <i class="bi bi-bar-chart-steps me-1" aria-hidden="true"></i>Market Sale Profit vs EMI Charge Profit by Deal
-          </h3>
-          <div class="stats-chart-canvas-wrap" :style="{ height: Math.max(180, Math.min(8, store.businessStats.value.buyingSummary.dealsWithBothBuyAndMarket) * 38 + 48) + 'px' }">
-            <canvas
-              ref="dualProfitChartRef"
-              role="img"
-              aria-label="Stacked comparison of market sale profit and EMI charge profit for each tracked deal"
-            ></canvas>
-          </div>
-        </figure>
+        </details>
 
         <div v-if="store.businessStats.value.buyingSummary.lossDealsCount > 0" class="alert alert-danger py-2 small mb-3">
           <i class="bi bi-exclamation-octagon me-1" aria-hidden="true"></i>
@@ -533,7 +591,23 @@ useChartLifecycle(
           {{ store.businessStats.value.buyingSummary.lossDealsCount === 1 ? 'deal has' : 'deals have' }} a negative market margin or combined profit. Review below.
         </div>
 
-        <div v-if="store.businessStats.value.buyingSummary.trueDealProfits.length > 0" class="table-responsive">
+        <figure v-if="store.businessStats.value.salesProfitTimeline.length > 0" class="mb-3 p-3 rounded-3" style="background: var(--surface-subtle); border: 1px solid var(--line);">
+          <div class="d-flex flex-wrap justify-content-between align-items-baseline gap-2 mb-2">
+            <h3 class="small fw-bold mb-0">
+              <i class="bi bi-bar-chart-line me-1" aria-hidden="true"></i>Monthly Sales &amp; Profit Trend
+            </h3>
+            <span class="small" style="color: var(--ink-muted);">Profit booked by sale month vs buy cost</span>
+          </div>
+          <div class="stats-chart-canvas-wrap stats-chart-canvas-trend">
+            <canvas
+              ref="salesTrendChartRef"
+              role="img"
+              aria-label="Monthly market sale profit, EMI charge profit, and buying cost grouped by sale month"
+            ></canvas>
+          </div>
+        </figure>
+
+        <div v-if="store.businessStats.value.buyingSummary.trueDealProfits.length > 0" class="table-wrap mobile-cards stats-deal-table-wrap mb-3">
           <table class="table table-sm table-hover align-middle mb-0 small">
             <caption class="visually-hidden">Per-deal buy price, market sale profit, EMI charge profit, and combined total profit</caption>
             <thead>
@@ -563,25 +637,25 @@ useChartLifecycle(
                     <div :style="{ width: d.emiProfitSharePct + '%', backgroundColor: '#16A34A' }"></div>
                   </div>
                 </th>
-                <td class="text-end tabular">
+                <td data-label="Buy Price" class="text-end tabular">
                   ৳ {{ store.formatTaka(d.buyingPrice) }}
                   <div v-if="d.marketPrice > 0" class="small" style="color: var(--ink-muted);">Mkt ৳ {{ store.formatTaka(d.marketPrice) }}</div>
                 </td>
-                <td class="text-end tabular" :style="{ color: d.retailMargin === null ? 'var(--ink-muted)' : d.retailMargin >= 0 ? 'var(--accent-text)' : 'var(--danger-ink)' }">
+                <td data-label="Market Profit" class="text-end tabular" :style="{ color: d.retailMargin === null ? 'var(--ink-muted)' : d.retailMargin >= 0 ? 'var(--accent-text)' : 'var(--danger-ink)' }">
                   <template v-if="d.retailMargin !== null">
                     <span class="fw-semibold">৳ {{ store.formatTaka(d.retailMargin) }}</span>
                     <div class="small" style="color: var(--ink-muted);">{{ d.marketProfitSharePct }}%</div>
                   </template>
                   <template v-else>—</template>
                 </td>
-                <td class="text-end tabular" :style="{ color: d.emiChargeProfit === null ? 'var(--ink-muted)' : 'var(--profit-ink)' }">
+                <td data-label="EMI Profit" class="text-end tabular" :style="{ color: d.emiChargeProfit === null ? 'var(--ink-muted)' : 'var(--profit-ink)' }">
                   <template v-if="d.emiChargeProfit !== null">
                     <span class="fw-semibold">৳ {{ store.formatTaka(d.emiChargeProfit) }}</span>
                     <div class="small" style="color: var(--ink-muted);">{{ d.emiProfitSharePct }}%</div>
                   </template>
                   <template v-else>—</template>
                 </td>
-                <td class="text-end tabular">
+                <td data-label="Combined" class="text-end tabular">
                   <strong :style="{ color: d.trueExpectedProfit >= 0 ? 'var(--ink)' : 'var(--danger-ink)' }">
                     ৳ {{ store.formatTaka(d.trueExpectedProfit) }}
                   </strong>
@@ -589,7 +663,7 @@ useChartLifecycle(
                     {{ d.isBuyingCostRecovered ? 'Cost recovered' : d.earnedPct + '% earned' }}
                   </div>
                 </td>
-                <td class="text-end tabular fw-semibold" :style="{ color: d.trueRoiPct >= 0 ? 'var(--profit-ink)' : 'var(--danger-ink)' }">
+                <td data-label="True ROI" class="text-end tabular fw-semibold" :style="{ color: d.trueRoiPct >= 0 ? 'var(--profit-ink)' : 'var(--danger-ink)' }">
                   {{ d.trueRoiPct >= 0 ? '+' : '' }}{{ d.trueRoiPct }}%
                   <div class="small fw-normal" style="color: var(--ink-muted);">{{ d.netMarginPct }}% mgn</div>
                 </td>
@@ -597,24 +671,127 @@ useChartLifecycle(
             </tbody>
           </table>
         </div>
+
+        <details class="stats-advanced-inner" @toggle="onAdvancedBuyingToggle">
+          <summary>
+            <span><i class="bi bi-sliders2 me-2" aria-hidden="true"></i>Cost Recovery &amp; Per-Deal Chart (Advanced)</span>
+            <i class="bi bi-chevron-down stats-adv-chevron" aria-hidden="true"></i>
+          </summary>
+          <div class="stats-advanced-body">
+            <div class="stats-invest-grid tabular mb-3">
+              <div class="stats-invest-tile">
+                <div class="stats-kpi-label">Total buying cost</div>
+                <div class="fs-5 fw-bold">৳ {{ store.formatTaka(store.businessStats.value.buyingSummary.totalBuyingCost) }}</div>
+                <div class="small" style="color: var(--ink-muted);">
+                  Avg ৳ {{ store.formatTaka(store.businessStats.value.buyingSummary.avgBuyingCost) }}/deal · {{ store.businessStats.value.buyingSummary.dealsWithBuyingPrice }}/{{ store.businessStats.value.totalCustomers }} tracked
+                </div>
+              </div>
+
+              <div class="stats-invest-tile">
+                <div class="stats-kpi-label">Net capital outlaid</div>
+                <div class="fs-5 fw-bold">৳ {{ store.formatTaka(store.businessStats.value.buyingSummary.netCapitalOutlaid) }}</div>
+                <div class="small" style="color: var(--ink-muted);">Buying cost − Down payments</div>
+              </div>
+
+              <div class="stats-invest-tile" :class="store.businessStats.value.buyingSummary.unrecoveredBuyingCost > 0 ? 'is-warn' : 'is-profit'">
+                <div class="stats-kpi-label">
+                  {{ store.businessStats.value.buyingSummary.unrecoveredBuyingCost > 0 ? 'Cost still unrecovered' : 'Net profit above buy cost' }}
+                </div>
+                <div
+                  class="fs-5 fw-bold"
+                  :style="{ color: store.businessStats.value.buyingSummary.unrecoveredBuyingCost > 0 ? 'var(--warn-ink)' : 'var(--profit-ink)' }"
+                >
+                  ৳ {{ store.formatTaka(store.businessStats.value.buyingSummary.unrecoveredBuyingCost > 0 ? store.businessStats.value.buyingSummary.unrecoveredBuyingCost : store.businessStats.value.buyingSummary.realizedTrueProfit) }}
+                </div>
+                <div class="small" style="color: var(--ink-muted);">
+                  <template v-if="store.businessStats.value.buyingSummary.projectedTrueBreakEven">
+                    Est. break-even ~{{ store.businessStats.value.buyingSummary.projectedTrueBreakEven.months }}m ({{ store.businessStats.value.buyingSummary.projectedTrueBreakEven.targetLabel }})
+                  </template>
+                  <template v-else-if="store.businessStats.value.buyingSummary.unrecoveredBuyingCost > 0">
+                    {{ store.businessStats.value.buyingSummary.buyingCostRecoveredPct }}% of buying cost recovered
+                  </template>
+                  <template v-else>All buying cost recovered</template>
+                </div>
+              </div>
+
+              <div class="stats-invest-tile" :class="store.businessStats.value.buyingSummary.overdueTrueProfitAtRisk > 0 ? 'is-warn' : 'is-profit'">
+                <div class="stats-kpi-label">Pro-rata combined profit earned</div>
+                <div class="fs-5 fw-bold" style="color: var(--profit-ink);">
+                  ৳ {{ store.formatTaka(store.businessStats.value.buyingSummary.proRataTrueProfitEarned) }}
+                </div>
+                <div class="small" style="color: var(--ink-muted);">
+                  {{ store.businessStats.value.buyingSummary.proRataTrueEarnedPct }}% earned · Realized ৳ {{ store.formatTaka(store.businessStats.value.buyingSummary.perDealRealizedTrueProfit) }}<template v-if="store.businessStats.value.buyingSummary.overdueTrueProfitAtRisk > 0"> · ৳ {{ store.formatTaka(store.businessStats.value.buyingSummary.overdueTrueProfitAtRisk) }} at risk</template>
+                </div>
+              </div>
+            </div>
+
+            <div class="stats-recovery-wrap tabular mb-3">
+              <div class="d-flex justify-content-between align-items-baseline gap-2 small mb-1 flex-wrap">
+                <span class="fw-semibold">Buying cost recovery (internal)</span>
+                <span style="color: var(--ink-muted);">
+                  <strong>{{ store.businessStats.value.buyingSummary.buyingCostRecoveredPct }}%</strong>
+                  (৳ {{ store.formatTaka(store.businessStats.value.buyingSummary.buyingTrackedReturned) }} / ৳ {{ store.formatTaka(store.businessStats.value.buyingSummary.totalBuyingCost) }})
+                </span>
+              </div>
+              <div
+                class="stats-recovery-bar"
+                role="img"
+                :aria-label="'Buying cost recovery ' + store.businessStats.value.buyingSummary.buyingCostRecoveredPct + '% of ৳ ' + store.formatTaka(store.businessStats.value.buyingSummary.totalBuyingCost)"
+              >
+                <div class="stats-recovery-fill" :style="{ width: store.businessStats.value.buyingSummary.buyingCostRecoveredPct + '%' }"></div>
+              </div>
+            </div>
+
+            <figure v-if="showAdvancedBuying && store.businessStats.value.buyingSummary.dealsWithBothBuyAndMarket > 0" class="mb-0">
+              <h3 class="small fw-bold mb-2">
+                <i class="bi bi-bar-chart-steps me-1" aria-hidden="true"></i>Market Sale Profit vs EMI Charge Profit by Deal
+              </h3>
+              <div class="stats-chart-canvas-wrap" :style="{ height: Math.max(180, Math.min(8, store.businessStats.value.buyingSummary.dealsWithBothBuyAndMarket) * 38 + 48) + 'px' }">
+                <canvas
+                  ref="dualProfitChartRef"
+                  role="img"
+                  aria-label="Stacked comparison of market sale profit and EMI charge profit for each tracked deal"
+                ></canvas>
+              </div>
+            </figure>
+          </div>
+        </details>
       </template>
     </div>
 
-    <div class="ledger-card p-3 mb-3">
-      <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+    <component
+      :is="hasBuyingPrice ? 'details' : 'div'"
+      :class="hasBuyingPrice ? 'stats-advanced-details mb-3' : 'ledger-card p-3 mb-3'"
+      v-on="hasBuyingPrice ? { toggle: onEmiProgressToggle } : {}"
+    >
+      <summary v-if="hasBuyingPrice">
+        <span class="d-flex flex-wrap align-items-center gap-2">
+          <span><i class="bi bi-graph-up-arrow me-2" aria-hidden="true"></i>EMI Charge Collection Progress (Market-Price Model)</span>
+          <span v-if="store.businessStats.value.buyingSummary.missingBuyingPriceCount > 0" class="badge badge-subtle border tabular small fw-normal" style="color: var(--ink-muted);">
+            All {{ store.businessStats.value.investmentSummary.dealsWithMarketPrice }} market-priced deals
+          </span>
+        </span>
+        <i class="bi bi-chevron-down stats-adv-chevron flex-shrink-0" aria-hidden="true"></i>
+      </summary>
+      <div v-else class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
         <h2 class="h6 fw-bold mb-0">
-          <i class="bi bi-graph-up-arrow me-2" aria-hidden="true"></i>Investment &amp; Return
+          <i class="bi bi-graph-up-arrow me-2" aria-hidden="true"></i>EMI Charge Collection Progress (Market-Price Model)
         </h2>
         <div class="d-flex align-items-center gap-2 flex-wrap">
           <span class="badge badge-subtle border" style="color: var(--ink-muted);">All-time portfolio</span>
           <span v-if="store.businessStats.value.investmentSummary.dealsWithMarketPrice > 0" class="badge badge-subtle border tabular" style="color: var(--accent-text);">
-            ROI +{{ store.businessStats.value.investmentSummary.roiPct }}%
+            EMI ROI +{{ store.businessStats.value.investmentSummary.roiPct }}%
           </span>
           <span v-if="store.businessStats.value.investmentSummary.missingMarketPriceCount > 0" class="badge badge-subtle border tabular" style="color: var(--ink-muted);">
             {{ store.businessStats.value.investmentSummary.dealsWithMarketPrice }}/{{ store.businessStats.value.totalCustomers }} deals with market price
           </span>
         </div>
       </div>
+
+      <div v-if="!hasBuyingPrice || showEmiProgress" :class="{ 'stats-advanced-body': hasBuyingPrice }">
+        <p v-if="hasBuyingPrice && store.businessStats.value.buyingSummary.missingBuyingPriceCount > 0" class="small mb-3" style="color: var(--ink-muted);">
+          Tracks EMI charge collection across all {{ store.businessStats.value.investmentSummary.dealsWithMarketPrice }} deals with market price (buy-price profit above covers {{ store.businessStats.value.buyingSummary.dealsWithBuyingPrice }}/{{ store.businessStats.value.totalCustomers }} tracked deals).
+        </p>
 
       <div v-if="store.businessStats.value.investmentSummary.dealsWithMarketPrice === 0" class="row g-2 tabular">
         <div class="col-12 col-sm-5">
@@ -901,6 +1078,7 @@ useChartLifecycle(
           </table>
         </div>
       </template>
-    </div>
+      </div>
+    </component>
   </div>
 </template>

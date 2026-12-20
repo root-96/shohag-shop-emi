@@ -9,6 +9,7 @@ import { formatCompactTaka, formatTaka } from '../../utils/format.js'
 const store = useAppStore()
 const collectionsChartRef = ref(null)
 const forecastChartRef = ref(null)
+const capitalChartRef = ref(null)
 const colViewportRef = ref(null)
 const forViewportRef = ref(null)
 
@@ -28,6 +29,7 @@ const scrollRaf = { col: 0, for: 0 }
 const hasAutoScrolled = { col: false, for: false }
 let collectionsChart = null
 let forecastChart = null
+let capitalChart = null
 let resizeTimer = null
 
 function computeTimelineWidthCss(count, zoom, viewportW) {
@@ -209,6 +211,7 @@ function onTimelineWheel(which, e) {
 function destroyCharts() {
   collectionsChart = destroyChart(collectionsChart)
   forecastChart = destroyChart(forecastChart)
+  capitalChart = destroyChart(capitalChart)
 }
 
 function renderCollectionsChart(animate = true) {
@@ -556,6 +559,108 @@ function renderForecastChart(animate = true) {
   })
 }
 
+function renderCapitalChart(animate = true) {
+  const stats = store.businessStats.value
+  const capTl = stats?.capitalTimeline || []
+  if (
+    !store.isUnlocked.value ||
+    store.activeTab.value !== 'stats' ||
+    store.statsSubTab.value !== 'cashflow' ||
+    !stats ||
+    !(stats.buyingSummary?.dealsWithBuyingPrice > 0) ||
+    capTl.length === 0 ||
+    !capitalChartRef.value?.isConnected
+  ) {
+    capitalChart = destroyChart(capitalChart)
+    return
+  }
+  const cfg = getChartCommon(store.resolvedTheme.value === 'dark', animate)
+  const { palette, commonFont, commonTooltip, animDuration } = cfg
+  capitalChart = destroyChart(capitalChart)
+  capitalChart = new Chart(capitalChartRef.value, {
+    type: 'bar',
+    data: {
+      labels: capTl.map((m) => m.shortWithYear),
+      datasets: [
+        {
+          label: 'Cash Out (Buy Cost)',
+          data: capTl.map((m) => m.cashOut || 0),
+          backgroundColor: palette.warnBg,
+          borderRadius: 4,
+          maxBarThickness: 28,
+          order: 2
+        },
+        {
+          label: 'Cash Back (Down + EMI)',
+          data: capTl.map((m) => m.cashBack || 0),
+          backgroundColor: palette.profit,
+          borderRadius: 4,
+          maxBarThickness: 28,
+          order: 2
+        },
+        {
+          type: 'line',
+          label: 'Capital Tied Up',
+          data: capTl.map((m) => m.cumulativeTiedUp || 0),
+          borderColor: palette.accent,
+          backgroundColor: palette.accent,
+          borderWidth: 2.5,
+          pointRadius: 3.5,
+          pointHoverRadius: 5,
+          tension: 0.3,
+          fill: false,
+          order: 1
+        }
+      ]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      animation: { duration: animDuration },
+      plugins: {
+        legend: {
+          position: 'bottom',
+          labels: { color: palette.inkMuted, boxWidth: 10, boxHeight: 10, padding: 10, font: commonFont }
+        },
+        tooltip: {
+          ...commonTooltip,
+          mode: 'index',
+          intersect: false,
+          callbacks: {
+            title(items) {
+              const idx = items?.[0] ? items[0].dataIndex : -1
+              const row = idx >= 0 ? capTl[idx] : null
+              return row ? `${row.fullLabel}${row.isCurrentMonth ? ' (Current)' : ''}` : ''
+            },
+            label(ctx) { return ` ${ctx.dataset.label}: ৳ ${formatTaka(ctx.parsed.y)}` },
+            footer(items) {
+              const idx = items?.[0] ? items[0].dataIndex : -1
+              const row = idx >= 0 ? capTl[idx] : null
+              if (!row) return ''
+              const lines = []
+              if (row.cashBack > 0) {
+                lines.push(`Cash Back split: Down ৳ ${formatTaka(row.downBack)} + EMI ৳ ${formatTaka(row.emiBack)}`)
+              }
+              lines.push(`Net flow: ${row.netFlow >= 0 ? '+' : ''}৳ ${formatTaka(row.netFlow)}`)
+              lines.push(`Tied up (cumulative): ৳ ${formatTaka(row.cumulativeTiedUp)}`)
+              return lines
+            }
+          }
+        }
+      },
+      scales: {
+        x: { grid: { display: false }, border: { color: palette.grid }, ticks: { color: palette.inkMuted, font: commonFont } },
+        y: {
+          beginAtZero: true,
+          grid: { color: palette.grid },
+          border: { display: false },
+          ticks: { color: palette.inkMuted, font: commonFont, callback: (v) => `৳ ${formatCompactTaka(v)}` }
+        }
+      }
+    }
+  })
+}
+
 function onWindowResize() {
   if (resizeTimer) clearTimeout(resizeTimer)
   resizeTimer = setTimeout(() => {
@@ -577,7 +682,7 @@ function onWindowResize() {
 
 watch(
   () => [store.activeTab.value, store.statsSubTab.value, store.isUnlocked.value, store.businessStats.value, store.resolvedTheme.value],
-  () => nextTick(() => { renderCollectionsChart(true); renderForecastChart(true) }),
+  () => nextTick(() => { renderCollectionsChart(true); renderForecastChart(true); renderCapitalChart(true) }),
   { flush: 'post' }
 )
 watch(() => [colChartStyle.value, colChartZoom.value], () => nextTick(() => renderCollectionsChart(true)), { flush: 'post' })
@@ -590,7 +695,7 @@ onMounted(() => {
   window.addEventListener('pointermove', onTimelinePointerMove, { passive: true })
   window.addEventListener('pointerup', onTimelinePointerUp)
   window.addEventListener('pointercancel', onTimelinePointerUp)
-  nextTick(() => { renderCollectionsChart(true); renderForecastChart(true) })
+  nextTick(() => { renderCollectionsChart(true); renderForecastChart(true); renderCapitalChart(true) })
 })
 onBeforeUnmount(() => {
   destroyCharts()
@@ -605,7 +710,8 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div role="tabpanel" aria-labelledby="stats-subtab-cashflow" class="stats-charts-grid mb-3">
+  <div role="tabpanel" aria-labelledby="stats-subtab-cashflow">
+    <div class="stats-charts-grid mb-3">
     <div class="ledger-card p-3">
       <div class="d-flex flex-wrap align-items-baseline justify-content-between gap-2 mb-2">
         <h2 class="h6 fw-bold mb-0">
@@ -793,6 +899,35 @@ onBeforeUnmount(() => {
           </div>
         </div>
       </div>
+    </div>
+    </div>
+
+    <div v-if="store.businessStats.value.buyingSummary.dealsWithBuyingPrice > 0" class="ledger-card p-3 mb-3">
+      <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+          <h2 class="h6 fw-bold mb-0">
+            <i class="bi bi-wallet2 me-2" aria-hidden="true"></i>Capital Deployed Over Time
+          </h2>
+          <span class="badge badge-subtle border" style="color: var(--ink-muted);">
+            <i class="bi bi-eye-slash me-1" aria-hidden="true"></i>Internal only
+          </span>
+        </div>
+        <span class="badge badge-subtle border tabular" style="color: var(--accent-text);">
+          Tied up: ৳ {{ store.formatTaka(store.businessStats.value.buyingSummary.unrecoveredBuyingCost) }}
+        </span>
+      </div>
+      <figure class="mb-0">
+        <div class="stats-chart-canvas-wrap stats-chart-canvas-trend">
+          <canvas
+            ref="capitalChartRef"
+            role="img"
+            aria-label="Monthly cash out for buying cost, cash back from down payments and EMIs, and cumulative capital tied up"
+          ></canvas>
+        </div>
+        <figcaption class="small mt-1" style="color: var(--ink-muted);">
+          Compares monthly cash spent on buy cost vs cash returned (down payments + EMIs) and running capital tied up in the market.
+        </figcaption>
+      </figure>
     </div>
   </div>
 </template>

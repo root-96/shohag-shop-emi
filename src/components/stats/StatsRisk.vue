@@ -89,6 +89,46 @@ useChartLifecycle(
 
 <template>
   <div role="tabpanel" aria-labelledby="stats-subtab-risk">
+    <div v-if="store.businessStats.value.buyingSummary.dealsWithBuyingPrice > 0" class="ledger-card p-3 mb-3">
+      <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+          <h2 class="h6 fw-bold mb-0">
+            <i class="bi bi-shield-fill-exclamation me-2" aria-hidden="true"></i>Capital at Risk (Buy Cost Exposed)
+          </h2>
+          <span class="badge badge-subtle border" style="color: var(--ink-muted);">
+            <i class="bi bi-eye-slash me-1" aria-hidden="true"></i>Internal only
+          </span>
+        </div>
+        <span
+          class="badge badge-subtle border tabular"
+          :style="{ color: store.businessStats.value.capitalAtRisk.amount > 0 ? 'var(--danger-ink)' : 'var(--profit-ink)' }"
+        >
+          {{ store.businessStats.value.capitalAtRisk.pctOfBuyingCost }}% of total buy cost
+        </span>
+      </div>
+      <div class="d-flex flex-wrap align-items-baseline justify-content-between gap-2 tabular">
+        <div>
+          <div
+            class="fs-4 fw-bold"
+            :style="{ color: store.businessStats.value.capitalAtRisk.amount > 0 ? 'var(--danger-ink)' : 'var(--profit-ink)' }"
+          >
+            ৳ {{ store.formatTaka(store.businessStats.value.capitalAtRisk.amount) }}
+          </div>
+          <div class="small" style="color: var(--ink-muted);">
+            <template v-if="store.businessStats.value.capitalAtRisk.count > 0">
+              {{ store.businessStats.value.capitalAtRisk.count }} overdue {{ store.businessStats.value.capitalAtRisk.count === 1 ? 'deal' : 'deals' }} still below buy cost ({{ store.businessStats.value.capitalAtRisk.pctOfUnrecovered }}% of unrecovered cost)
+            </template>
+            <template v-else>
+              No overdue deals are still below buy cost.
+            </template>
+          </div>
+        </div>
+        <div v-if="store.businessStats.value.buyingSummary.unrecoveredBuyingCost > 0" class="small text-end" style="color: var(--ink-muted);">
+          Unrecovered buy cost: <strong class="tabular">৳ {{ store.formatTaka(store.businessStats.value.buyingSummary.unrecoveredBuyingCost) }}</strong>
+        </div>
+      </div>
+    </div>
+
     <div class="ledger-card p-3 mb-3">
       <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
         <h2 class="h6 fw-bold mb-0">
@@ -140,6 +180,7 @@ useChartLifecycle(
               <th scope="col">Severity</th>
               <th scope="col" class="text-end">Due Now</th>
               <th scope="col" class="text-end">Total Remaining</th>
+              <th v-if="store.businessStats.value.buyingSummary.dealsWithBuyingPrice > 0" scope="col" class="text-end">Buy Cost Exposed</th>
               <th scope="col" class="text-end">Actions</th>
             </tr>
           </thead>
@@ -162,6 +203,13 @@ useChartLifecycle(
                 ৳ {{ store.formatTaka(rc.dueTillToday) }}
               </td>
               <td class="text-end tabular">৳ {{ store.formatTaka(rc.remainingDue) }}</td>
+              <td v-if="store.businessStats.value.buyingSummary.dealsWithBuyingPrice > 0" class="text-end tabular">
+                <span v-if="rc.unrecoveredBuyCost === null" style="color: var(--ink-muted);">—</span>
+                <span v-else-if="rc.unrecoveredBuyCost > 0" class="fw-bold" style="color: var(--danger-ink);">
+                  ৳ {{ store.formatTaka(rc.unrecoveredBuyCost) }}
+                </span>
+                <span v-else class="small fw-semibold" style="color: var(--profit-ink);">Cost recovered</span>
+              </td>
               <td class="text-end">
                 <div class="d-inline-flex gap-1">
                   <button type="button" class="btn btn-sm btn-collect py-0 px-2" @click="store.openPaymentDialog(rc.customerId)">Collect</button>

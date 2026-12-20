@@ -1394,6 +1394,103 @@ dialog::backdrop {
   cursor: pointer;
 }
 
+.stats-advanced-details {
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.stats-advanced-details > summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.75rem 1rem;
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--ink);
+  cursor: pointer;
+  user-select: none;
+  background: var(--surface);
+  transition: background-color 0.15s ease;
+}
+
+.stats-advanced-details > summary::-webkit-details-marker {
+  display: none;
+}
+
+.stats-advanced-details > summary:hover {
+  background: var(--surface-subtle);
+}
+
+.stats-advanced-details > summary .stats-adv-chevron {
+  transition: transform 0.2s ease;
+  color: var(--ink-muted);
+}
+
+.stats-advanced-details[open] > summary {
+  border-bottom: 1px solid var(--line);
+}
+
+.stats-advanced-details[open] > summary .stats-adv-chevron {
+  transform: rotate(180deg);
+}
+
+.stats-advanced-body {
+  padding: 0.85rem 1rem 1rem;
+}
+
+.stats-advanced-inner {
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--surface-subtle);
+  overflow: hidden;
+}
+
+.stats-advanced-inner > summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.6rem 0.85rem;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--ink);
+  cursor: pointer;
+  user-select: none;
+}
+
+.stats-advanced-inner > summary::-webkit-details-marker {
+  display: none;
+}
+
+.stats-advanced-inner > summary .stats-adv-chevron {
+  transition: transform 0.2s ease;
+  color: var(--ink-muted);
+}
+
+.stats-advanced-inner[open] > summary {
+  border-bottom: 1px solid var(--line);
+}
+
+.stats-advanced-inner[open] > summary .stats-adv-chevron {
+  transform: rotate(180deg);
+}
+
+.stats-advanced-inner > .stats-advanced-body {
+  background: var(--surface);
+}
+
+@media (max-width: 767.98px) {
+  .stats-deal-table-wrap.table-wrap.mobile-cards tbody tr {
+    margin: 0.5rem 0;
+    width: 100%;
+  }
+}
+
 .stats-aging-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

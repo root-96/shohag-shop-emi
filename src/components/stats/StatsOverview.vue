@@ -107,7 +107,11 @@ useChartLifecycle(
               · {{ store.formatShortDate(store.businessStats.value.dateRange.from) }} – {{ store.formatShortDate(store.businessStats.value.dateRange.to) }}
             </template>
           </span>
-          <span class="badge badge-subtle border" style="color: var(--accent-text);">Filtered by date range</span>
+          <span
+            v-if="store.businessStats.value.dateRange.isBounded"
+            class="badge badge-subtle border"
+            style="color: var(--accent-text);"
+          >Filtered by date range</span>
         </div>
         <button
           v-if="store.statsRangePreset.value !== 'all'"
@@ -167,7 +171,10 @@ useChartLifecycle(
             {{ store.businessStats.value.periodSummary.collectedCount }}
             {{ store.businessStats.value.periodSummary.collectedCount === 1 ? 'payment' : 'payments' }}
           </div>
-          <div v-if="store.businessStats.value.investmentSummary.dealsWithMarketPrice > 0" class="small fw-semibold" style="color: var(--accent-text);">
+          <div v-if="store.businessStats.value.buyingSummary.dealsWithBuyingPrice > 0" class="small fw-semibold" style="color: var(--accent-text);">
+            True profit collected: ৳ {{ store.formatTaka(store.businessStats.value.periodSummary.collectedTrueProfit) }}
+          </div>
+          <div v-else-if="store.businessStats.value.investmentSummary.dealsWithMarketPrice > 0" class="small fw-semibold" style="color: var(--accent-text);">
             Est. pro-rata profit: ৳ {{ store.formatTaka(store.businessStats.value.profitBreakdown.periodProfitCollected) }}
           </div>
           <div
@@ -186,6 +193,12 @@ useChartLifecycle(
             {{ store.businessStats.value.periodSummary.newSalesCount }}
             {{ store.businessStats.value.periodSummary.newSalesCount === 1 ? 'deal' : 'deals' }} ·
             Down ৳ {{ store.formatTaka(store.businessStats.value.periodSummary.newSalesDown) }}
+          </div>
+          <div v-if="store.businessStats.value.periodSummary.bookedTrackedCount > 0" class="small fw-semibold" style="color: var(--profit-ink);">
+            Profit booked: ৳ {{ store.formatTaka(store.businessStats.value.periodSummary.bookedCombinedProfit) }}
+            <span class="fw-normal" style="color: var(--ink-muted);">
+              (Mkt ৳ {{ store.formatTaka(store.businessStats.value.periodSummary.bookedMarketProfit) }} + EMI ৳ {{ store.formatTaka(store.businessStats.value.periodSummary.bookedEmiProfit) }})
+            </span>
           </div>
         </div>
 

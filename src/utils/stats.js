@@ -8,10 +8,13 @@ import {
   sortRiskCustomers
 } from './statsRisk.js'
 import {
+  createCapitalTimeline,
   createCollectionsTimeline,
   createForecastTimeline,
   createMonthlyCollectionsSeed,
   createMonthlyForecastSeed,
+  createSalesProfitTimeline,
+  finalizeCapitalTimeline,
   finalizeCollectionsTimeline,
   finalizeForecastTimeline,
   summarizeMonthlyCollections,
@@ -85,7 +88,11 @@ export function computeBusinessStats(ledgers, allPayments, today, rangeOpts) {
   }
 
   const profitRatioByCustomer = Object.create(null)
+  const trueProfitRatioByCustomer = Object.create(null)
+  const hasBuyPriceById = Object.create(null)
   const riskCustomers = []
+  let totalCapitalAtRisk = 0
+  let capitalAtRiskCount = 0
   let rateSum = 0
   let rateCount = 0
 
@@ -94,11 +101,22 @@ export function computeBusinessStats(ledgers, allPayments, today, rangeOpts) {
 
   const { monthlyForecast, forecastMap } = createMonthlyForecastSeed(chartDate)
   const { forecastTimeline, forTimelineMap } = createForecastTimeline(safeLedgers, currentMonthNum, currentYm)
+  const { salesProfitTimeline, salesTimelineMap } = createSalesProfitTimeline(safeLedgers, currentMonthNum, currentYm)
+  const { capitalTimeline, capitalTimelineMap } = createCapitalTimeline(safeLedgers, safePayments, currentMonthNum, currentYm)
+  const firstCapYm = capitalTimeline.length > 0 ? capitalTimeline[0].ym : ''
+  let priorCapOut = 0
+  let priorCapBack = 0
   const overdueBacklog = { amount: 0, installments: 0 }
 
   let newSalesCount = 0
   let newSalesFinanced = 0
   let newSalesDown = 0
+  let bookedTrackedCount = 0
+  let bookedBuyingCost = 0
+  let bookedMarketProfit = 0
+  let bookedEmiProfit = 0
+  let bookedCombinedProfit = 0
+  let periodCollectedTrueProfit = 0
   let scheduledCount = 0
   let scheduledExpected = 0
   let scheduledPaid = 0
@@ -147,7 +165,13 @@ export function computeBusinessStats(ledgers, allPayments, today, rangeOpts) {
 
     const dealTotalSell = dp + cFinanced
     const dealTotalReturned = dp + l.totalPaid
+    const saleYm = cSaleDate.slice(0, 7)
+    if (saleYm && salesTimelineMap[saleYm]) {
+      salesTimelineMap[saleYm].dealsCount++
+      salesTimelineMap[saleYm].totalSellValue += dealTotalSell
+    }
     if (bp > 0) {
+      if (c.id) hasBuyPriceById[c.id] = true
       profitAcc.dealsWithBuyingPrice++
       profitAcc.totalBuyingCost += bp
       const bpNetCap = Math.max(0, bp - dp)
@@ -160,6 +184,33 @@ export function computeBusinessStats(ledgers, allPayments, today, rangeOpts) {
       const dealRetailMargin = mp > 0 ? mp - bp : 0
       const dealEmiChargeOnBp = mp > 0 ? Math.max(0, cFinanced - Math.max(0, mp - dp)) : 0
       const dealTrueProfit = dealTotalSell - bp
+      const dealTrueRatio = dealTotalSell > 0 && dealTrueProfit > 0 ? dealTrueProfit / dealTotalSell : 0
+      if (c.id) trueProfitRatioByCustomer[c.id] = dealTrueRatio
+      if (inDateRange(cSaleDate, dateRange.from, dateRange.to)) {
+        bookedTrackedCount++
+        bookedBuyingCost += bp
+        bookedMarketProfit += dealRetailMargin
+        bookedEmiProfit += dealEmiChargeOnBp
+        bookedCombinedProfit += dealTrueProfit
+        periodCollectedTrueProfit += Math.round(dp * dealTrueRatio)
+      }
+      if (saleYm && salesTimelineMap[saleYm]) {
+        const stEntry = salesTimelineMap[saleYm]
+        stEntry.buyTrackedCount++
+        stEntry.buyingCost += bp
+        stEntry.marketProfit += dealRetailMargin
+        stEntry.emiProfit += dealEmiChargeOnBp
+        stEntry.combinedProfit += dealTrueProfit
+      }
+      if (saleYm && capitalTimelineMap[saleYm]) {
+        const ctEntry = capitalTimelineMap[saleYm]
+        ctEntry.cashOut += bp
+        ctEntry.downBack += dp
+        ctEntry.cashBack += dp
+      } else if (saleYm && firstCapYm && saleYm < firstCapYm) {
+        priorCapOut += bp
+        priorCapBack += dp
+      }
       const dealUnattributed = mp > 0 ? dealTrueProfit - (dealRetailMargin + dealEmiChargeOnBp) : dealTrueProfit
       if (mp > 0) profitAcc.dealsWithBothBuyAndMarket++
       profitAcc.totalRetailMargin += dealRetailMargin
@@ -378,11 +429,18 @@ export function computeBusinessStats(ledgers, allPayments, today, rangeOpts) {
     }
 
     if (l.overdueAmount > 0 || l.dueTodayAmount > 0) {
+      const unrecoveredBuyCost = bp > 0 ? Math.max(0, bp - dealTotalReturned) : null
+      if (l.overdueAmount > 0 && unrecoveredBuyCost > 0) {
+        totalCapitalAtRisk += unrecoveredBuyCost
+        capitalAtRiskCount++
+      }
       riskCustomers.push({
         customerId: c.id || '',
         customerName: c.name || 'Customer',
         phone: c.phone || '',
         product: c.product || '',
+        buyingPrice: bp,
+        unrecoveredBuyCost,
         overdueDays: l.overdueDays,
         overdueInstallments: custOverdueInstallments,
         overdueAmount: l.overdueAmount,
@@ -494,6 +552,17 @@ export function computeBusinessStats(ledgers, allPayments, today, rangeOpts) {
       periodCollectedAmount += pAmt
       periodCollectedCount++
       periodProfitCollected += pProfit
+      if (p.customerId && trueProfitRatioByCustomer[p.customerId]) {
+        periodCollectedTrueProfit += Math.round(pAmt * trueProfitRatioByCustomer[p.customerId])
+      }
+    }
+    if (p.customerId && hasBuyPriceById[p.customerId]) {
+      if (pYm && capitalTimelineMap[pYm]) {
+        capitalTimelineMap[pYm].emiBack += pAmt
+        capitalTimelineMap[pYm].cashBack += pAmt
+      } else if (pYm && firstCapYm && pYm < firstCapYm) {
+        priorCapBack += pAmt
+      }
     }
     if (hasPrevPeriod && inDateRange(pDate, dateRange.prevFrom, dateRange.prevTo)) {
       prevCollectedAmount += pAmt
@@ -533,6 +602,7 @@ export function computeBusinessStats(ledgers, allPayments, today, rangeOpts) {
 
   const { currentCollectionTimelineIdx, avgMonthlyCollectionNonZero } = finalizeCollectionsTimeline(collectionsTimeline)
   const { currentForecastTimelineIdx } = finalizeForecastTimeline(forecastTimeline)
+  finalizeCapitalTimeline(capitalTimeline, priorCapOut, priorCapBack)
   const { maxMonthlyCollection, totalLast6MonthsCollected, totalLast6MonthsProfit } = summarizeMonthlyCollections(
     monthlyCollections,
     priorProRataProfit,
@@ -554,6 +624,12 @@ export function computeBusinessStats(ledgers, allPayments, today, rangeOpts) {
     newSalesCount,
     newSalesFinanced,
     newSalesDown,
+    bookedTrackedCount,
+    bookedBuyingCost,
+    bookedMarketProfit,
+    bookedEmiProfit,
+    bookedCombinedProfit,
+    collectedTrueProfit: periodCollectedTrueProfit,
     scheduledCount,
     scheduledExpected,
     scheduledPaid,
@@ -574,6 +650,16 @@ export function computeBusinessStats(ledgers, allPayments, today, rangeOpts) {
     periodProfitCollected,
     totalLast6MonthsProfit
   })
+
+  const capitalAtRisk = {
+    amount: totalCapitalAtRisk,
+    count: capitalAtRiskCount,
+    pctOfBuyingCost: profitAcc.totalBuyingCost > 0 ? Math.round((totalCapitalAtRisk / profitAcc.totalBuyingCost) * 100) : 0,
+    pctOfUnrecovered:
+      buyingSummary.unrecoveredBuyingCost > 0
+        ? Math.min(100, Math.round((totalCapitalAtRisk / buyingSummary.unrecoveredBuyingCost) * 100))
+        : 0
+  }
 
   return {
     totalCustomers,
@@ -624,6 +710,9 @@ export function computeBusinessStats(ledgers, allPayments, today, rangeOpts) {
     investmentSummary,
     buyingSummary,
     profitBreakdown,
+    capitalAtRisk,
+    salesProfitTimeline,
+    capitalTimeline,
     collectionsTimeline,
     currentCollectionTimelineIdx,
     avgMonthlyCollectionNonZero,

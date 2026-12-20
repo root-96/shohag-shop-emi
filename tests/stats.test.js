@@ -67,6 +67,27 @@ describe('Stats date ranges & business metrics', () => {
     expect(stats.collectionsTimeline.reduce((s, m) => s + m.amount, 0)).toBe(23565)
     expect(stats.forecastTimeline.reduce((s, m) => s + m.expected, 0)).toBe(stats.totalRemainingDue)
     expect(stats.riskCustomers).toHaveLength(3)
+
+    // Sales & Profit timeline reconciles with buyingSummary totals
+    expect(stats.salesProfitTimeline.reduce((s, m) => s + m.buyingCost, 0)).toBe(stats.buyingSummary.totalBuyingCost)
+    expect(stats.salesProfitTimeline.reduce((s, m) => s + m.combinedProfit, 0)).toBe(stats.buyingSummary.totalTrueExpectedProfit)
+    expect(stats.salesProfitTimeline.reduce((s, m) => s + m.dealsCount, 0)).toBe(5)
+
+    // Capital deployed timeline ends at unrecoveredBuyingCost
+    const lastCap = stats.capitalTimeline[stats.capitalTimeline.length - 1]
+    expect(lastCap.cumulativeTiedUp).toBe(stats.buyingSummary.unrecoveredBuyingCost)
+
+    // Capital at Risk covers overdue buy-tracked deals (Rafiqul Islam + Kamrul Hasan)
+    // Rafiqul: 26500 - (6500 + 3000) = 17000; Kamrul: 49500 - (11700 + 0) = 37800 => 54800
+    expect(stats.capitalAtRisk.count).toBe(2)
+    expect(stats.capitalAtRisk.amount).toBe(54800)
+
+    // Period profit responds to bounded date ranges
+    const monthStats = computeBusinessStats(ledgers, seed.payments, '2026-12-17', { preset: 'this_month' })
+    expect(stats.periodSummary.bookedCombinedProfit).toBe(stats.buyingSummary.totalTrueExpectedProfit)
+    expect(monthStats.periodSummary.bookedCombinedProfit).toBe(0)
+    expect(monthStats.periodSummary.collectedTrueProfit).toBeLessThan(stats.periodSummary.collectedTrueProfit)
+    expect(monthStats.periodSummary.collectedTrueProfit).toBeGreaterThan(0)
   })
 
   it('handles mixed tracked/untracked deals cleanly', () => {
