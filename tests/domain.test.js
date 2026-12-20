@@ -244,8 +244,12 @@ describe('UI privacy & security hygiene across Vue SFCs', () => {
   })
 
   it('preserves hidden admin PIN auth logic inside store', () => {
-    const storeCode = fs.readFileSync(path.resolve('src/composables/useAppStore.js'), 'utf8')
-    expect(storeCode).toContain("auth.pinType === 'master'")
-    expect(storeCode).not.toMatch(/Master PIN|Daily PIN|1 month|Daily App PIN/i)
+    const compDir = path.resolve('src/composables')
+    const authCode = fs.readFileSync(path.join(compDir, 'useAuthSync.js'), 'utf8')
+    expect(authCode).toContain("auth.pinType === 'master'")
+    for (const file of fs.readdirSync(compDir).filter((f) => f.endsWith('.js'))) {
+      const code = fs.readFileSync(path.join(compDir, file), 'utf8')
+      expect(code, file).not.toMatch(/Master PIN|Daily PIN|1 month|Daily App PIN/i)
+    }
   })
 })

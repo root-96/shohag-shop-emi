@@ -1,7 +1,8 @@
 <script setup>
-import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { ref } from 'vue'
 import Chart from 'chart.js/auto'
 import { useAppStore } from '../../composables/useAppStore.js'
+import { destroyChart, useChartLifecycle } from '../../composables/useChart.js'
 import { getChartCommon } from '../../utils/chartHelpers.js'
 import { formatCompactTaka, formatTaka } from '../../utils/format.js'
 
@@ -10,10 +11,7 @@ const agingChartRef = ref(null)
 let agingChart = null
 
 function destroyAgingChart() {
-  if (agingChart) {
-    try { agingChart.destroy() } catch {}
-    agingChart = null
-  }
+  agingChart = destroyChart(agingChart)
 }
 
 function renderAgingChart(animate = true) {
@@ -82,14 +80,11 @@ function renderAgingChart(animate = true) {
   })
 }
 
-watch(
+useChartLifecycle(
   () => [store.activeTab.value, store.statsSubTab.value, store.isUnlocked.value, store.businessStats.value, store.resolvedTheme.value],
-  () => nextTick(() => renderAgingChart(true)),
-  { flush: 'post' }
+  renderAgingChart,
+  destroyAgingChart
 )
-
-onMounted(() => nextTick(() => renderAgingChart(true)))
-onBeforeUnmount(destroyAgingChart)
 </script>
 
 <template>

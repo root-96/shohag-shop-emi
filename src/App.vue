@@ -1,5 +1,5 @@
 <script setup>
-import { onMounted } from 'vue'
+import { defineAsyncComponent, onMounted, ref, watch } from 'vue'
 import { useAppStore } from './composables/useAppStore.js'
 import { STORAGE_KEYS } from './utils/constants.js'
 import PinLockScreen from './components/PinLockScreen.vue'
@@ -10,9 +10,10 @@ import AppTabs from './components/AppTabs.vue'
 import CustomersTab from './components/CustomersTab.vue'
 import AlertsTab from './components/AlertsTab.vue'
 import PaymentsTab from './components/PaymentsTab.vue'
-import StatsTab from './components/StatsTab.vue'
 import SettingsTab from './components/SettingsTab.vue'
 import ToastPopover from './components/ToastPopover.vue'
+
+const StatsTab = defineAsyncComponent(() => import('./components/StatsTab.vue'))
 import SyncDialog from './components/dialogs/SyncDialog.vue'
 import CustomerDialog from './components/dialogs/CustomerDialog.vue'
 import PaymentDialog from './components/dialogs/PaymentDialog.vue'
@@ -21,6 +22,13 @@ import ReceiptDialog from './components/dialogs/ReceiptDialog.vue'
 import InstallDialog from './components/dialogs/InstallDialog.vue'
 
 const store = useAppStore()
+const statsLoaded = ref(store.activeTab.value === 'stats')
+watch(
+  () => store.activeTab.value,
+  (tab) => {
+    if (tab === 'stats') statsLoaded.value = true
+  }
+)
 
 function setupDialogLightDismissFallback() {
   if ('closedBy' in HTMLDialogElement.prototype) return
@@ -141,7 +149,7 @@ onMounted(async () => {
         <CustomersTab v-show="store.activeTab.value === 'customers'" />
         <AlertsTab v-show="store.activeTab.value === 'alerts'" />
         <PaymentsTab v-show="store.activeTab.value === 'payments'" />
-        <StatsTab v-show="store.activeTab.value === 'stats'" />
+        <StatsTab v-if="statsLoaded" v-show="store.activeTab.value === 'stats'" />
         <SettingsTab v-show="store.activeTab.value === 'settings'" />
       </main>
 

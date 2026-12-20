@@ -1,7 +1,8 @@
 <script setup>
-import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { ref } from 'vue'
 import Chart from 'chart.js/auto'
 import { useAppStore } from '../../composables/useAppStore.js'
+import { destroyChart, useChartLifecycle } from '../../composables/useChart.js'
 import { getChartCommon } from '../../utils/chartHelpers.js'
 import { formatCompactTaka, formatTaka } from '../../utils/format.js'
 
@@ -15,9 +16,9 @@ let profitSplitChart = null
 let proRataTrendChart = null
 
 function destroyCharts() {
-  if (investmentChart) { try { investmentChart.destroy() } catch {} investmentChart = null }
-  if (profitSplitChart) { try { profitSplitChart.destroy() } catch {} profitSplitChart = null }
-  if (proRataTrendChart) { try { proRataTrendChart.destroy() } catch {} proRataTrendChart = null }
+  investmentChart = destroyChart(investmentChart)
+  profitSplitChart = destroyChart(profitSplitChart)
+  proRataTrendChart = destroyChart(proRataTrendChart)
 }
 
 function renderProfitCharts(animate = true) {
@@ -40,7 +41,7 @@ function renderProfitCharts(animate = true) {
   const mcList = stats.monthlyCollections || []
 
   if (inv?.dealsWithMarketPrice > 0 && investmentChartRef.value?.isConnected) {
-    if (investmentChart) { try { investmentChart.destroy() } catch {} }
+    investmentChart = destroyChart(investmentChart)
     investmentChart = new Chart(investmentChartRef.value, {
       type: 'bar',
       data: {
@@ -90,15 +91,14 @@ function renderProfitCharts(animate = true) {
         }
       }
     })
-  } else if (investmentChart) {
-    try { investmentChart.destroy() } catch {}
-    investmentChart = null
+  } else {
+    investmentChart = destroyChart(investmentChart)
   }
 
   if (inv?.dealsWithMarketPrice > 0 && pb) {
     const activeProfitSegs = (pb.profitSegments || []).filter((seg) => seg.amount > 0)
     if (activeProfitSegs.length > 0 && profitSplitChartRef.value?.isConnected) {
-      if (profitSplitChart) { try { profitSplitChart.destroy() } catch {} }
+      profitSplitChart = destroyChart(profitSplitChart)
       profitSplitChart = new Chart(profitSplitChartRef.value, {
         type: 'doughnut',
         data: {
@@ -132,13 +132,12 @@ function renderProfitCharts(animate = true) {
           }
         }
       })
-    } else if (profitSplitChart) {
-      try { profitSplitChart.destroy() } catch {}
-      profitSplitChart = null
+    } else {
+      profitSplitChart = destroyChart(profitSplitChart)
     }
 
     if (proRataTrendChartRef.value?.isConnected) {
-      if (proRataTrendChart) { try { proRataTrendChart.destroy() } catch {} }
+      proRataTrendChart = destroyChart(proRataTrendChart)
       proRataTrendChart = new Chart(proRataTrendChartRef.value, {
         type: 'bar',
         data: {
@@ -234,12 +233,12 @@ function renderProfitCharts(animate = true) {
       })
     }
   } else {
-    if (profitSplitChart) { try { profitSplitChart.destroy() } catch {} profitSplitChart = null }
-    if (proRataTrendChart) { try { proRataTrendChart.destroy() } catch {} proRataTrendChart = null }
+    profitSplitChart = destroyChart(profitSplitChart)
+    proRataTrendChart = destroyChart(proRataTrendChart)
   }
 }
 
-watch(
+useChartLifecycle(
   () => [
     store.activeTab.value,
     store.statsSubTab.value,
@@ -247,12 +246,9 @@ watch(
     store.businessStats.value,
     store.resolvedTheme.value
   ],
-  () => nextTick(() => renderProfitCharts(true)),
-  { flush: 'post' }
+  renderProfitCharts,
+  destroyCharts
 )
-
-onMounted(() => nextTick(() => renderProfitCharts(true)))
-onBeforeUnmount(destroyCharts)
 </script>
 
 <template>

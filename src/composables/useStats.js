@@ -1,0 +1,149 @@
+import { computed, ref } from 'vue'
+import { copyTextToClipboard, triggerBlobDownload } from '../utils/browser.js'
+import { addDaysIso, formatShortDate } from '../utils/date.js'
+import { formatTaka } from '../utils/format.js'
+import { computeBusinessStats, resolveStatsDateRange } from '../utils/stats.js'
+
+export function createStatsStore({
+  today,
+  ledgers,
+  activePayments,
+  metrics,
+  settings,
+  modeLabel,
+  filter,
+  activeTab,
+  showToast
+}) {
+  const statsRangePreset = ref('all')
+  const statsCustomFrom = ref('')
+  const statsCustomTo = ref('')
+  const statsSubTab = ref('overview')
+
+  function selectStatsPreset(presetId) {
+    statsRangePreset.value = presetId
+    if (presetId === 'custom') {
+      if (!statsCustomFrom.value && !statsCustomTo.value) {
+        statsCustomFrom.value = addDaysIso(today.value, -29)
+        statsCustomTo.value = today.value
+      }
+    } else {
+      const resolved = resolveStatsDateRange(presetId, '', '', today.value)
+      statsCustomFrom.value = resolved.from
+      statsCustomTo.value = resolved.to
+    }
+  }
+  function onStatsCustomDateInput() {
+    statsRangePreset.value = 'custom'
+  }
+  function resetStatsDateRange() {
+    selectStatsPreset('all')
+  }
+
+  const businessStats = computed(() =>
+    computeBusinessStats(ledgers.value, activePayments.value, today.value, {
+      preset: statsRangePreset.value,
+      from: statsCustomFrom.value,
+      to: statsCustomTo.value
+    })
+  )
+
+  function jumpToStatusFilter(filterKey) {
+    filter.value = filterKey || 'all'
+    activeTab.value = 'customers'
+  }
+
+  function jumpToOverdue() {
+    filter.value = metrics.value.overdueCount > 0 ? 'overdue' : 'all'
+    activeTab.value = 'customers'
+  }
+
+  async function copyStatsSnapshot() {
+    const s = businessStats.value
+    const inv = s.investmentSummary || {}
+    const bs = s.buyingSummary || {}
+    const pb = s.profitBreakdown || {}
+    const shopName = (settings.shopName || 'Shohag Shop').trim()
+    const lines = [
+      `*${shopName}* — EMI Stats Snapshot (${formatShortDate(today.value)})`,
+      `Mode: ${modeLabel.value} | Customers: ${s.totalCustomers} (${s.activeCount} active, ${s.paidCount} paid off)`,
+      `Remaining Due: ৳ ${formatTaka(s.totalRemainingDue)} | Due Till Today: ৳ ${formatTaka(s.totalDueTillToday)}`,
+      `Overdue: ৳ ${formatTaka(s.totalOverdue)} (${s.overdueCount} accts, PAR ${s.parPct}%)`,
+      `${s.dateRange.label} Collected: ৳ ${formatTaka(s.periodSummary.collectedAmount)} (${s.periodSummary.collectedCount} payments)`
+    ]
+    if (bs.dealsWithBuyingPrice > 0) {
+      lines.push(
+        `Internal Buying Cost (${bs.dealsWithBuyingPrice}/${s.totalCustomers} tracked): Cost ৳ ${formatTaka(bs.totalBuyingCost)} | True Profit ৳ ${formatTaka(bs.totalTrueExpectedProfit)} (ROI +${bs.trueRoiPct}%)`
+      )
+    }
+    if (inv.dealsWithMarketPrice > 0) {
+      lines.push(
+        `Investment & Profit (${inv.dealsWithMarketPrice} tracked): Market ৳ ${formatTaka(inv.totalMarketPrice)} | Invested ৳ ${formatTaka(inv.totalPrincipalInvested)} | Cash Returned ৳ ${formatTaka(inv.cashReturnedOnTracked)} (${inv.capitalRecoveredPct}%)`
+      )
+      lines.push(
+        `Expected Profit: ৳ ${formatTaka(pb.expectedProfit)} (ROI +${inv.roiPct}%) | Pro-Rata Earned: ৳ ${formatTaka(pb.proRataProfitEarned)} | Realized: ৳ ${formatTaka(pb.costFirstRealizedProfit)}`
+      )
+      if (inv.projectedBreakEven) {
+        lines.push(`Est. Break-Even: ~${inv.projectedBreakEven.months}m (${inv.projectedBreakEven.targetLabel})`)
+      }
+    }
+    const text = lines.join('\n')
+    await copyTextToClipboard(text)
+    showToast('Stats summary copied', 'success')
+  }
+
+  function exportStatsCsv() {
+    const csvCell = (v) => {
+      let s = String(v ?? '')
+      if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`
+      return `"${s.replace(/"/g, '""')}"`
+    }
+    const s = businessStats.value
+    const inv = s.investmentSummary || {}
+    const bs = s.buyingSummary || {}
+    const pb = s.profitBreakdown || {}
+    const rows = [
+      ['Section', 'Metric / Customer', 'Value / Item', 'Extra', 'Notes'],
+      ['Summary', 'As of', formatShortDate(today.value), modeLabel.value, settings.shopName || 'Shohag Shop'],
+      ['Summary', 'Total Customers', s.totalCustomers, `${s.activeCount} active`, `${s.paidCount} paid off`],
+      ['Summary', 'Total Remaining Due', s.totalRemainingDue, `Collection Rate ${s.collectionPct}%`, ''],
+      ['Summary', 'Due Till Today', s.totalDueTillToday, `Overdue ${s.totalOverdue}`, `PAR ${s.parPct}%`],
+      ['Summary', `Date Range (${s.dateRange.label}) Collected`, s.periodSummary.collectedAmount, `${s.periodSummary.collectedCount} payments`, `Est profit ${pb.periodProfitCollected || 0}`],
+      ['Summary', 'Cash Value Sold (Market)', inv.totalMarketPrice || 0, `${inv.dealsWithMarketPrice || 0} tracked deals`, ''],
+      ['Summary', 'Capital Invested', inv.totalPrincipalInvested || 0, `Cash returned ${inv.cashReturnedOnTracked || 0}`, `${inv.capitalRecoveredPct || 0}% recovered`],
+      ['Summary', 'Expected EMI Profit', pb.expectedProfit || 0, `ROI +${inv.roiPct || 0}%`, `Pro-rata earned ${pb.proRataProfitEarned || 0}, Realized ${pb.costFirstRealizedProfit || 0}`],
+      ['Summary (Internal)', 'Total Buying Cost', bs.totalBuyingCost || 0, `${bs.dealsWithBuyingPrice || 0} tracked deals`, `${bs.missingBuyingPriceCount || 0} missing`],
+      ['Summary (Internal)', 'True Expected Profit', bs.totalTrueExpectedProfit || 0, `True ROI +${bs.trueRoiPct || 0}%`, `Margin ${bs.totalRetailMargin || 0} + EMI ${bs.totalEmiChargeOnBuying || 0}`],
+      [],
+      ['Customer', 'Phone', 'Item', 'Overdue Days', 'Remaining Due']
+    ]
+    ledgers.value.forEach((l) => {
+      rows.push([
+        l.customer.name,
+        l.customer.phone || '',
+        l.customer.product || '',
+        l.overdueDays || 0,
+        l.remainingDue || 0
+      ])
+    })
+    const csv = rows.map((r) => r.map(csvCell).join(',')).join('\r\n')
+    const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8;' })
+    triggerBlobDownload(blob, `shohag-stats-${today.value}.csv`, 1000)
+    showToast('Stats CSV exported', 'success')
+  }
+
+  return {
+    statsRangePreset,
+    statsCustomFrom,
+    statsCustomTo,
+    statsSubTab,
+    businessStats,
+    selectStatsPreset,
+    onStatsCustomDateInput,
+    resetStatsDateRange,
+    jumpToStatusFilter,
+    jumpToOverdue,
+    copyStatsSnapshot,
+    exportStatsCsv
+  }
+}

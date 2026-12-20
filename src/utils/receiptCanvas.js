@@ -1,6 +1,9 @@
+import { triggerBlobDownload } from './browser.js'
 import { formatShortDate, todayIso } from './date.js'
 import { formatTaka, getCustomerTotalEmiPrice, normalizeBdPhone } from './format.js'
 import { getReceiptStrings } from './receipt.js'
+
+export { triggerBlobDownload }
 
 export function canvasToBlob(canvas, mimeType, quality) {
   return new Promise((resolve, reject) => {
@@ -17,17 +20,6 @@ export function canvasToBlob(canvas, mimeType, quality) {
       quality
     )
   })
-}
-
-export function triggerBlobDownload(blob, filename) {
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = filename
-  document.body.appendChild(a)
-  a.click()
-  document.body.removeChild(a)
-  setTimeout(() => URL.revokeObjectURL(url), 5000)
 }
 
 export async function renderReceiptToCanvas(opts) {

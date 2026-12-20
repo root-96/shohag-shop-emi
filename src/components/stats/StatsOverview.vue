@@ -1,7 +1,8 @@
 <script setup>
-import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { ref } from 'vue'
 import Chart from 'chart.js/auto'
 import { useAppStore } from '../../composables/useAppStore.js'
+import { destroyChart, useChartLifecycle } from '../../composables/useChart.js'
 import { getChartCommon } from '../../utils/chartHelpers.js'
 
 const store = useAppStore()
@@ -9,12 +10,7 @@ const healthChartRef = ref(null)
 let healthChart = null
 
 function destroyHealthChart() {
-  if (healthChart) {
-    try {
-      healthChart.destroy()
-    } catch {}
-    healthChart = null
-  }
+  healthChart = destroyChart(healthChart)
 }
 
 function renderHealthChart(animate = true) {
@@ -77,7 +73,7 @@ function renderHealthChart(animate = true) {
   })
 }
 
-watch(
+useChartLifecycle(
   () => [
     store.activeTab.value,
     store.statsSubTab.value,
@@ -85,12 +81,9 @@ watch(
     store.businessStats.value,
     store.resolvedTheme.value
   ],
-  () => nextTick(() => renderHealthChart(true)),
-  { flush: 'post' }
+  renderHealthChart,
+  destroyHealthChart
 )
-
-onMounted(() => nextTick(() => renderHealthChart(true)))
-onBeforeUnmount(destroyHealthChart)
 </script>
 
 <template>

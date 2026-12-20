@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import Chart from 'chart.js/auto'
 import { useAppStore } from '../../composables/useAppStore.js'
+import { destroyChart } from '../../composables/useChart.js'
 import { getChartCommon, makeAvgLinePlugin, makeBarValueLabelPlugin } from '../../utils/chartHelpers.js'
 import { formatCompactTaka, formatTaka } from '../../utils/format.js'
 
@@ -206,8 +207,8 @@ function onTimelineWheel(which, e) {
 }
 
 function destroyCharts() {
-  if (collectionsChart) { try { collectionsChart.destroy() } catch {} collectionsChart = null }
-  if (forecastChart) { try { forecastChart.destroy() } catch {} forecastChart = null }
+  collectionsChart = destroyChart(collectionsChart)
+  forecastChart = destroyChart(forecastChart)
 }
 
 function renderCollectionsChart(animate = true) {
@@ -219,7 +220,7 @@ function renderCollectionsChart(animate = true) {
     !stats ||
     stats.totalCustomers === 0
   ) {
-    if (collectionsChart) { try { collectionsChart.destroy() } catch {} collectionsChart = null }
+    collectionsChart = destroyChart(collectionsChart)
     return
   }
   if (colViewportRef.value?.clientWidth > 0) {
@@ -252,7 +253,7 @@ function renderCollectionsChart(animate = true) {
   }
 
   if (!collectionsChartRef.value?.isConnected) return
-  if (collectionsChart) { try { collectionsChart.destroy() } catch {} }
+  collectionsChart = destroyChart(collectionsChart)
 
   const colPlugins = [makeAvgLinePlugin(palette, stats.avgMonthlyCollectionNonZero, 'Avg')]
   if (colChartStyle.value === 'bar') colPlugins.push(makeBarValueLabelPlugin(palette))
@@ -380,7 +381,7 @@ function renderForecastChart(animate = true) {
     !stats ||
     stats.totalCustomers === 0
   ) {
-    if (forecastChart) { try { forecastChart.destroy() } catch {} forecastChart = null }
+    forecastChart = destroyChart(forecastChart)
     return
   }
   if (forViewportRef.value?.clientWidth > 0) {
@@ -411,7 +412,7 @@ function renderForecastChart(animate = true) {
   }
 
   if (!forecastChartRef.value?.isConnected) return
-  if (forecastChart) { try { forecastChart.destroy() } catch {} }
+  forecastChart = destroyChart(forecastChart)
 
   forecastChart = new Chart(forecastChartRef.value, {
     type: targetType,
