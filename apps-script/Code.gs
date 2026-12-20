@@ -47,7 +47,8 @@ var CUSTOMER_HEADERS = [
   "marketPrice",
   "downPayment",
   "interestRate",
-  "customSchedule"
+  "customSchedule",
+  "buyingPrice"
 ];
 
 var PAYMENT_HEADERS = [
@@ -244,10 +245,12 @@ function setupSheets() {
     cInfo.sheet.setColumnWidth(4, 160);
     cInfo.sheet.setColumnWidth(5, 200);
     cInfo.sheet.setColumnWidth(6, 200);
+    cInfo.sheet.getRange("C2:C").setNumberFormat("@");
     cInfo.sheet.getRange("G2:G").setNumberFormat("৳#,##0");
     cInfo.sheet.getRange("I2:J").setNumberFormat("৳#,##0");
     cInfo.sheet.getRange("L2:M").setNumberFormat("@");
     cInfo.sheet.getRange("P2:Q").setNumberFormat("৳#,##0");
+    cInfo.sheet.getRange("T2:T").setNumberFormat("৳#,##0");
   }
 
   if (pInfo.created) {
@@ -324,10 +327,13 @@ function readCustomers_(ss) {
     var dp = (r.length > 16 && r[16] !== "" && r[16] !== null && r[16] !== undefined) ? Math.round(Number(r[16]) || 0) : "";
     var rate = (r.length > 17 && r[17] !== "" && r[17] !== null && r[17] !== undefined) ? Number(r[17]) : "";
     var customSched = r.length > 18 ? parseJsonArrayCell_(r[18]) : null;
+    var bp = (r.length > 19 && r[19] !== "" && r[19] !== null && r[19] !== undefined) ? Math.round(Number(r[19]) || 0) : "";
+    var rawPhone = String(r[2] || "").trim();
+    if (/^\d{10}$/.test(rawPhone)) rawPhone = "0" + rawPhone;
     out.push({
       id: String(r[0]),
       name: String(r[1] || ""),
-      phone: String(r[2] || ""),
+      phone: rawPhone,
       product: String(r[3] || ""),
       address: String(r[4] || ""),
       notes: String(r[5] || ""),
@@ -343,7 +349,8 @@ function readCustomers_(ss) {
       marketPrice: mp,
       downPayment: dp,
       interestRate: rate,
-      customSchedule: customSched
+      customSchedule: customSched,
+      buyingPrice: bp
     });
   }
   return out;
@@ -390,7 +397,8 @@ function customerToRow_(c) {
     (c.marketPrice !== "" && c.marketPrice !== undefined && c.marketPrice !== null) ? Math.round(Number(c.marketPrice) || 0) : "",
     (c.downPayment !== "" && c.downPayment !== undefined && c.downPayment !== null) ? Math.round(Number(c.downPayment) || 0) : "",
     (c.interestRate !== "" && c.interestRate !== undefined && c.interestRate !== null) ? Number(c.interestRate) : "",
-    (Array.isArray(c.customSchedule) && c.customSchedule.length > 0) ? JSON.stringify(c.customSchedule) : ""
+    (Array.isArray(c.customSchedule) && c.customSchedule.length > 0) ? JSON.stringify(c.customSchedule) : "",
+    (c.buyingPrice !== "" && c.buyingPrice !== undefined && c.buyingPrice !== null) ? Math.round(Number(c.buyingPrice) || 0) : ""
   ];
 }
 
@@ -422,13 +430,10 @@ function upsertCustomer_(ss, c) {
   var sheet = ss.getSheetByName(CUSTOMERS_SHEET);
   var rowValues = customerToRow_(c);
   var rowIdx = findRowIndexById_(sheet, c.id);
-  if (rowIdx > 0) {
-    sheet.getRange(rowIdx, 1, 1, CUSTOMER_HEADERS.length).setValues([rowValues]);
-  } else {
-    sheet.appendRow(rowValues);
-    var newRow = sheet.getLastRow();
-    sheet.getRange(newRow, 12, 1, 2).setNumberFormat("@");
-  }
+  var targetRow = rowIdx > 0 ? rowIdx : sheet.getLastRow() + 1;
+  sheet.getRange(targetRow, 3).setNumberFormat("@");
+  sheet.getRange(targetRow, 12, 1, 2).setNumberFormat("@");
+  sheet.getRange(targetRow, 1, 1, CUSTOMER_HEADERS.length).setValues([rowValues]);
   return c;
 }
 

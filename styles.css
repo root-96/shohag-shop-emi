@@ -698,6 +698,40 @@ dialog::backdrop {
   flex-shrink: 0;
 }
 
+.receipt-dialog-footer {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.receipt-dialog-footer .btn {
+  white-space: nowrap;
+}
+
+.receipt-dialog-footer > :last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+
+[data-bs-theme="dark"] .receipt-dialog-footer .btn-outline-secondary {
+  color: #E2E8F0;
+  border-color: #64748B;
+}
+
+[data-bs-theme="dark"] .receipt-dialog-footer .btn-outline-secondary:hover {
+  background-color: #334155;
+  color: #FFFFFF;
+}
+
+[data-bs-theme="dark"] .receipt-dialog-footer .btn-outline-success {
+  color: #86EFAC;
+  border-color: #4ADE80;
+}
+
+[data-bs-theme="dark"] .receipt-dialog-footer .btn-outline-success:hover {
+  background-color: #166534;
+  border-color: #4ADE80;
+  color: #FFFFFF;
+}
+
 .install-dialog {
   max-width: 400px;
 }
@@ -755,6 +789,48 @@ dialog::backdrop {
   border-radius: 10px;
   padding: 0.65rem 0.75rem;
   margin-bottom: 1rem;
+}
+
+.form-section-internal {
+  background-color: light-dark(#FFFBEB, #2E2B22);
+  border: 1px dashed light-dark(#D97706, #B45309);
+  border-radius: 10px;
+  padding: 0.75rem;
+}
+
+.missing-cost-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+  padding: 0.6rem 0.85rem;
+  border-radius: 10px;
+  border: 1px solid light-dark(#FCD34D, #92400E);
+  background-color: light-dark(#FFFBEB, #2F271A);
+  color: light-dark(#78350F, #FDE68A);
+}
+
+.missing-cost-banner .bi-exclamation-triangle-fill {
+  color: light-dark(#D97706, #FBBF24);
+}
+
+.missing-cost-chip {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid light-dark(#FCD34D, #92400E);
+  background-color: light-dark(#FEF3C7, #3B2F18);
+  color: light-dark(#92400E, #FDE68A);
+  border-radius: 999px;
+  padding: 0.1rem 0.5rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.4;
+  cursor: pointer;
+}
+
+.missing-cost-chip:hover {
+  background-color: light-dark(#FDE68A, #523E1B);
 }
 
 .form-section-ref {

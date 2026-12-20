@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en-GB">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
@@ -46,7 +46,7 @@
     crossorigin="anonymous"
     referrerpolicy="no-referrer"
   >
-  <link href="./styles.css?v=2.2.7" rel="stylesheet">
+  <link href="./styles.css?v=2.2.10" rel="stylesheet">
   <script
     src="https://unpkg.com/vue@3.5.47/dist/vue.global.prod.js"
     integrity="sha384-W2ojk88ZUPvbiuvpgICaVwPJaPCQ75znd7mMIK7bXKpHI77z7qd+ExTAvIcuXJug"
@@ -62,17 +62,17 @@
     referrerpolicy="no-referrer"
     defer
   ></script>
-  <script src="./app.js?v=2.2.8" defer></script>
+  <script src="./app.js?v=2.2.16" defer></script>
 </head>
 <body>
   <div id="app" v-cloak>
-    <!-- Two-Tier PIN Lock Screen -->
+    <!-- PIN Lock Screen -->
     <main v-if="!isUnlocked" class="pin-gate d-flex align-items-center justify-content-center min-vh-100 p-3">
       <div class="ledger-card p-4 w-100" style="max-width: 360px;">
         <div class="text-center mb-3">
           <span class="pin-badge mb-2" aria-hidden="true"><i class="bi bi-lock-fill fs-4"></i></span>
           <h1 class="h5 fw-bold mb-1">{{ settings.shopName || 'Shohag Shop' }}</h1>
-          <p id="pinLoginHint" class="small mb-0" style="color: var(--ink-muted);">Enter PIN to unlock (daily or master)</p>
+          <p id="pinLoginHint" class="small mb-0" style="color: var(--ink-muted);">Enter PIN to unlock</p>
         </div>
 
         <form @submit.prevent="unlockWithPin">
@@ -114,7 +114,7 @@
         </form>
 
         <div v-if="isLocalDev && appMode === 'demo'" class="small text-center mt-2" style="color: var(--ink-muted);">
-          Test Data PIN: 1234 (daily) · 9999 (1 month)
+          Test Data PIN: 1234
         </div>
 
         <div class="d-flex justify-content-between align-items-center mt-3 pt-2 border-top small" style="color: var(--ink-muted);">
@@ -302,6 +302,24 @@
 
       <!-- TAB 1: CUSTOMERS -->
       <section role="tabpanel" aria-labelledby="tab-customers" v-show="activeTab === 'customers'">
+        <div v-if="missingBuyingPriceLedgers.length > 0" class="missing-cost-banner mb-3" role="status">
+          <div class="d-flex align-items-center gap-2 min-w-0">
+            <i class="bi bi-exclamation-triangle-fill flex-shrink-0" aria-hidden="true"></i>
+            <span class="small">
+              <strong>{{ missingBuyingPriceLedgers.length }}</strong>
+              past {{ missingBuyingPriceLedgers.length === 1 ? 'entry is' : 'entries are' }} missing <strong>Buying price</strong> (internal cost for profit stats).
+            </span>
+          </div>
+          <div class="d-flex align-items-center gap-2 flex-shrink-0">
+            <button type="button" class="btn btn-sm btn-warning fw-semibold" @click="openNextMissingBuyingPrice">
+              Fill next
+            </button>
+            <button type="button" class="btn btn-sm btn-outline-secondary" @click="filter = filter === 'missing_buying' ? 'all' : 'missing_buying'">
+              {{ filter === 'missing_buying' ? 'Show all' : 'Show missing' }}
+            </button>
+          </div>
+        </div>
+
         <div class="ledger-card">
           <div class="ledger-card-head d-flex flex-column gap-2">
             <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
@@ -375,6 +393,16 @@
                   <button type="button" class="filter-pill" :class="{ 'is-active': filter === 'paid' }" :aria-pressed="filter === 'paid'" @click="filter = 'paid'">
                     Paid <span class="tabular">({{ customerFilterCounts.paid }})</span>
                   </button>
+                  <button
+                    v-if="customerFilterCounts.missing_buying > 0 || filter === 'missing_buying'"
+                    type="button"
+                    class="filter-pill"
+                    :class="{ 'is-overdue-active': filter === 'missing_buying' }"
+                    :aria-pressed="filter === 'missing_buying'"
+                    @click="filter = 'missing_buying'"
+                  >
+                    <i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>Missing cost <span class="tabular">({{ customerFilterCounts.missing_buying }})</span>
+                  </button>
                 </div>
               </div>
             </div>
@@ -416,7 +444,17 @@
                     </div>
                     <div v-if="item.customer.phone" class="small fw-normal tabular" style="color: var(--ink-muted);">{{ item.customer.phone }}</div>
                   </th>
-                  <td data-label="Item">{{ item.customer.product }}</td>
+                  <td data-label="Item">
+                    <div>{{ item.customer.product }}</div>
+                    <button
+                      v-if="!(Number(item.customer.buyingPrice) > 0)"
+                      type="button"
+                      class="missing-cost-chip mt-1"
+                      @click="openEditCustomerDialog(item.customer, true)"
+                    >
+                      <i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>Add buying price
+                    </button>
+                  </td>
                   <td data-label="Status" class="status-col">
                     <span class="status-pill" :class="statusBadgeClass(item)">{{ statusBadgeText(item) }}</span>
                   </td>
@@ -600,14 +638,14 @@
           </div>
           <div class="col-6 col-md-3">
             <div class="ledger-card p-3 h-100">
-              <div class="small" style="color: var(--ink-muted);">Total Cash</div>
-              <div class="fs-5 fw-bold num mt-1">৳ {{ formatTaka(metrics.cashTotal) }}</div>
+              <div class="small" style="color: var(--ink-muted);">Total Collected</div>
+              <div class="fs-5 fw-bold num mt-1">৳ {{ formatTaka(metrics.totalCollected) }}</div>
             </div>
           </div>
           <div class="col-6 col-md-3">
             <div class="ledger-card p-3 h-100">
-              <div class="small" style="color: var(--ink-muted);">bKash / Nagad / Bank</div>
-              <div class="fs-5 fw-bold num mt-1">৳ {{ formatTaka(metrics.digitalTotal) }}</div>
+              <div class="small" style="color: var(--ink-muted);">Payments Logged</div>
+              <div class="fs-5 fw-bold num mt-1">{{ activePayments.length }}</div>
             </div>
           </div>
         </div>
@@ -630,7 +668,7 @@
               </button>
             </div>
             <div class="row g-2 align-items-center">
-              <div class="col-12 col-md-5">
+              <div class="col-12 col-md-6">
                 <search aria-label="Search payments">
                   <input
                     v-model="paymentSearchQuery"
@@ -641,20 +679,6 @@
                     spellcheck="false"
                   >
                 </search>
-              </div>
-              <div class="col-12 col-md-7">
-                <div class="filter-pills" role="group" aria-label="Filter by payment method">
-                  <button
-                    v-for="m in ['all', 'Cash', 'bKash', 'Nagad', 'Bank']"
-                    :key="m"
-                    type="button"
-                    class="filter-pill"
-                    :class="{ 'is-active': paymentMethodFilter === m }"
-                    @click="paymentMethodFilter = m"
-                  >
-                    {{ m === 'all' ? 'All methods' : m }}
-                  </button>
-                </div>
               </div>
             </div>
           </div>
@@ -673,7 +697,6 @@
                   <th scope="col">Date</th>
                   <th scope="col">Customer</th>
                   <th scope="col">Item</th>
-                  <th scope="col">Method</th>
                   <th scope="col">Note</th>
                   <th scope="col" class="text-end">Amount</th>
                   <th scope="col" class="text-end">Actions</th>
@@ -684,7 +707,6 @@
                   <th scope="row" class="num fw-semibold">{{ formatShortDate(p.paymentDate) }}</th>
                   <td data-label="Customer" class="fw-semibold">{{ p.customerName }}</td>
                   <td data-label="Item">{{ p.product || '—' }}</td>
-                  <td data-label="Method"><span class="badge badge-subtle border">{{ p.method }}</span></td>
                   <td data-label="Note" style="color: var(--ink-muted);">{{ p.note || '—' }}</td>
                   <td data-label="Amount" class="text-end num fw-bold" style="color: var(--profit-ink);">৳ {{ formatTaka(p.amount) }}</td>
                   <td data-label="Actions" class="text-end">
@@ -712,7 +734,7 @@
                   </td>
                 </tr>
                 <tr v-if="enrichedPayments.length === 0" class="empty-row">
-                  <td colspan="7" class="text-center py-4" style="color: var(--ink-muted);">No payments recorded yet.</td>
+                  <td colspan="6" class="text-center py-4" style="color: var(--ink-muted);">No payments recorded yet.</td>
                 </tr>
               </tbody>
             </table>
@@ -841,9 +863,7 @@
                   ৳ {{ formatTaka(businessStats.periodSummary.collectedAmount) }}
                 </div>
                 <div class="small" style="color: var(--ink-muted);">
-                  {{ businessStats.periodSummary.collectedCount }} {{ businessStats.periodSummary.collectedCount === 1 ? 'payment' : 'payments' }} ·
-                  Cash ৳ {{ formatTaka(businessStats.periodSummary.collectedCash) }} ·
-                  Digital ৳ {{ formatTaka(businessStats.periodSummary.collectedDigital) }}
+                  {{ businessStats.periodSummary.collectedCount }} {{ businessStats.periodSummary.collectedCount === 1 ? 'payment' : 'payments' }}
                 </div>
                 <div v-if="businessStats.investmentSummary.dealsWithMarketPrice > 0" class="small fw-semibold" style="color: var(--accent-text);">
                   Est. pro-rata profit: ৳ {{ formatTaka(businessStats.profitBreakdown.periodProfitCollected) }}
@@ -1085,7 +1105,7 @@
                     <span class="fw-normal" style="color: var(--ink-muted);">
                       ({{ businessStats.dateWindows.lastPayment.daysAgo === 0 ? 'Today' : businessStats.dateWindows.lastPayment.daysAgo + 'd ago' }})
                     </span>
-                    · ৳ {{ formatTaka(businessStats.dateWindows.lastPayment.amount) }} ({{ businessStats.dateWindows.lastPayment.method }})
+                    · ৳ {{ formatTaka(businessStats.dateWindows.lastPayment.amount) }}
                     — {{ businessStats.dateWindows.lastPayment.customerName }}
                   </div>
                 </template>
@@ -1093,11 +1113,153 @@
               </div>
             </div>
           </div>
+
+          <div v-if="businessStats.buyingSummary.missingBuyingPriceCount > 0" class="missing-cost-banner mt-3" role="status">
+            <div class="d-flex align-items-center gap-2 min-w-0">
+              <i class="bi bi-exclamation-triangle-fill flex-shrink-0" aria-hidden="true"></i>
+              <span class="small">
+                <strong>{{ businessStats.buyingSummary.missingBuyingPriceCount }}/{{ businessStats.totalCustomers }}</strong>
+                past {{ businessStats.buyingSummary.missingBuyingPriceCount === 1 ? 'deal is' : 'deals are' }} missing <strong>Buying price</strong> (internal). Add it for true profit stats.
+              </span>
+            </div>
+            <button type="button" class="btn btn-sm btn-warning fw-semibold flex-shrink-0" @click="openNextMissingBuyingPrice">
+              Fill next
+            </button>
+          </div>
           </div>
           <!-- END SUB-TAB 1: OVERVIEW -->
 
           <!-- SUB-TAB 2: PROFIT -->
           <div v-show="statsSubTab === 'profit'" role="tabpanel" aria-labelledby="stats-subtab-profit">
+            <div class="ledger-card p-3 mb-3">
+              <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+                <h2 class="h6 fw-bold mb-0">
+                  <i class="bi bi-bag-check me-2" aria-hidden="true"></i>Actual Buying Cost &amp; True Profit
+                </h2>
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                  <span class="badge badge-subtle border" style="color: var(--ink-muted);">
+                    <i class="bi bi-eye-slash me-1" aria-hidden="true"></i>Internal only
+                  </span>
+                  <span
+                    v-if="businessStats.buyingSummary.dealsWithBuyingPrice > 0"
+                    class="badge badge-subtle border tabular"
+                    style="color: var(--profit-ink);"
+                  >
+                    True ROI +{{ businessStats.buyingSummary.trueRoiPct }}%
+                  </span>
+                  <span
+                    v-if="businessStats.buyingSummary.missingBuyingPriceCount > 0"
+                    class="badge badge-subtle border tabular"
+                    style="color: var(--warn-ink);"
+                  >
+                    {{ businessStats.buyingSummary.dealsWithBuyingPrice }}/{{ businessStats.totalCustomers }} tracked
+                  </span>
+                </div>
+              </div>
+
+              <div v-if="businessStats.buyingSummary.missingBuyingPriceCount > 0" class="missing-cost-banner mb-3" role="status">
+                <div class="min-w-0">
+                  <div class="small mb-1">
+                    <i class="bi bi-exclamation-triangle-fill me-1" aria-hidden="true"></i>
+                    <strong>{{ businessStats.buyingSummary.missingBuyingPriceCount }}</strong>
+                    past {{ businessStats.buyingSummary.missingBuyingPriceCount === 1 ? 'deal is' : 'deals are' }} missing buying price:
+                  </div>
+                  <div class="d-flex flex-wrap gap-1">
+                    <button
+                      v-for="mc in businessStats.buyingSummary.missingBuyingPriceCustomers.slice(0, 8)"
+                      :key="mc.customerId"
+                      type="button"
+                      class="missing-cost-chip"
+                      @click="openEditCustomerById(mc.customerId, true)"
+                    >
+                      <i class="bi bi-pencil me-1" aria-hidden="true"></i>{{ mc.customerName }}
+                    </button>
+                  </div>
+                </div>
+                <button type="button" class="btn btn-sm btn-warning fw-semibold flex-shrink-0" @click="openNextMissingBuyingPrice">
+                  Fill next
+                </button>
+              </div>
+
+              <div v-if="businessStats.buyingSummary.dealsWithBuyingPrice === 0" class="small" style="color: var(--ink-muted);">
+                Add <strong>Buying price</strong> on customer entries to track true capital outlaid, actual product margin, EMI profit, and net break-even. Never shown on customer passbooks.
+              </div>
+
+              <template v-else>
+                <div class="stats-invest-grid tabular mb-3">
+                  <div class="stats-invest-tile">
+                    <div class="stats-kpi-label">Total buying cost</div>
+                    <div class="fs-5 fw-bold">৳ {{ formatTaka(businessStats.buyingSummary.totalBuyingCost) }}</div>
+                    <div class="small" style="color: var(--ink-muted);">
+                      {{ businessStats.buyingSummary.dealsWithBuyingPrice }}/{{ businessStats.totalCustomers }} deals tracked
+                    </div>
+                  </div>
+
+                  <div class="stats-invest-tile">
+                    <div class="stats-kpi-label">Net capital outlaid</div>
+                    <div class="fs-5 fw-bold">৳ {{ formatTaka(businessStats.buyingSummary.netCapitalOutlaid) }}</div>
+                    <div class="small" style="color: var(--ink-muted);">Buying cost − Down</div>
+                  </div>
+
+                  <div
+                    class="stats-invest-tile"
+                    :class="businessStats.buyingSummary.unrecoveredBuyingCost > 0 ? 'is-warn' : 'is-profit'"
+                  >
+                    <div class="stats-kpi-label">
+                      {{ businessStats.buyingSummary.unrecoveredBuyingCost > 0 ? 'Cost still unrecovered' : 'Net true profit' }}
+                    </div>
+                    <div
+                      class="fs-5 fw-bold"
+                      :style="{ color: businessStats.buyingSummary.unrecoveredBuyingCost > 0 ? 'var(--warn-ink)' : 'var(--profit-ink)' }"
+                    >
+                      ৳ {{ formatTaka(businessStats.buyingSummary.unrecoveredBuyingCost > 0 ? businessStats.buyingSummary.unrecoveredBuyingCost : businessStats.buyingSummary.realizedTrueProfit) }}
+                    </div>
+                    <div class="small" style="color: var(--ink-muted);">
+                      <template v-if="businessStats.buyingSummary.projectedTrueBreakEven">
+                        Est. break-even ~{{ businessStats.buyingSummary.projectedTrueBreakEven.months }}m ({{ businessStats.buyingSummary.projectedTrueBreakEven.targetLabel }})
+                      </template>
+                      <template v-else-if="businessStats.buyingSummary.unrecoveredBuyingCost > 0">
+                        {{ businessStats.buyingSummary.buyingCostRecoveredPct }}% of buying cost recovered
+                      </template>
+                      <template v-else>
+                        All buying cost recovered
+                      </template>
+                    </div>
+                  </div>
+
+                  <div class="stats-invest-tile is-profit">
+                    <div class="stats-kpi-label">True expected profit</div>
+                    <div class="fs-5 fw-bold" style="color: var(--profit-ink);">
+                      ৳ {{ formatTaka(businessStats.buyingSummary.totalTrueExpectedProfit) }}
+                    </div>
+                    <div class="small" style="color: var(--ink-muted);">
+                      Margin ৳ {{ formatTaka(businessStats.buyingSummary.totalRetailMargin) }} + EMI ৳ {{ formatTaka(businessStats.buyingSummary.totalEmiChargeOnBuying) }}
+                    </div>
+                  </div>
+                </div>
+
+                <div class="stats-recovery-wrap tabular">
+                  <div class="d-flex justify-content-between align-items-baseline gap-2 small mb-1 flex-wrap">
+                    <span class="fw-semibold">Buying cost recovery (internal)</span>
+                    <span style="color: var(--ink-muted);">
+                      <strong>{{ businessStats.buyingSummary.buyingCostRecoveredPct }}%</strong>
+                      (৳ {{ formatTaka(businessStats.buyingSummary.buyingTrackedReturned) }} / ৳ {{ formatTaka(businessStats.buyingSummary.totalBuyingCost) }})
+                    </span>
+                  </div>
+                  <div
+                    class="stats-recovery-bar"
+                    role="img"
+                    :aria-label="'Buying cost recovery ' + businessStats.buyingSummary.buyingCostRecoveredPct + '% of ৳ ' + formatTaka(businessStats.buyingSummary.totalBuyingCost)"
+                  >
+                    <div
+                      class="stats-recovery-fill"
+                      :style="{ width: businessStats.buyingSummary.buyingCostRecoveredPct + '%' }"
+                    ></div>
+                  </div>
+                </div>
+              </template>
+            </div>
+
             <div class="ledger-card p-3 mb-3">
               <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
                 <h2 class="h6 fw-bold mb-0">
@@ -1386,6 +1548,17 @@
                             {{ d.customerName }}
                           </button>
                           <div class="small fw-normal" style="color: var(--ink-muted);">{{ d.product }}</div>
+                          <div v-if="d.buyingPrice > 0" class="small fw-normal tabular" style="color: var(--ink-muted);">
+                            Cost ৳ {{ formatTaka(d.buyingPrice) }} · True profit <strong :style="{ color: d.trueExpectedProfit >= 0 ? 'var(--profit-ink)' : 'var(--danger-ink)' }">৳ {{ formatTaka(d.trueExpectedProfit) }}</strong>
+                          </div>
+                          <button
+                            v-else
+                            type="button"
+                            class="missing-cost-chip mt-1"
+                            @click="openEditCustomerById(d.customerId, true)"
+                          >
+                            <i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>Missing cost
+                          </button>
                         </th>
                         <td class="text-end tabular fw-bold">৳ {{ formatTaka(d.expectedProfit) }}</td>
                         <td class="text-end tabular">
@@ -1515,9 +1688,7 @@
                     </span>
                   </div>
                   <div class="small" style="color: var(--ink-muted);">
-                    {{ selectedCollectionMonth.count }} {{ selectedCollectionMonth.count === 1 ? 'payment' : 'payments' }} ·
-                    Cash ৳ {{ formatTaka(selectedCollectionMonth.cash) }} ·
-                    Digital ৳ {{ formatTaka(selectedCollectionMonth.digital) }}<template v-if="selectedCollectionMonth.profitCollected > 0"> · Est. profit ৳ {{ formatTaka(selectedCollectionMonth.profitCollected) }}</template>
+                    {{ selectedCollectionMonth.count }} {{ selectedCollectionMonth.count === 1 ? 'payment' : 'payments' }}<template v-if="selectedCollectionMonth.profitCollected > 0"> · Est. profit ৳ {{ formatTaka(selectedCollectionMonth.profitCollected) }}</template>
                   </div>
                 </div>
               </div>
@@ -1537,7 +1708,7 @@
                     <canvas
                       ref="collectionsChartRef"
                       role="img"
-                      aria-label="Scrollable monthly installment collections across past and current months broken down by Cash and Digital"
+                      aria-label="Scrollable monthly installment collections across past and current months"
                     ></canvas>
                   </div>
                 </div>
@@ -1562,7 +1733,7 @@
                       {{ p.customerName }}
                     </button>
                     <div class="small text-truncate" style="color: var(--ink-muted);">
-                      {{ formatShortDate(p.paymentDate) }} · {{ p.method }}<template v-if="p.product"> · {{ p.product }}</template>
+                      {{ formatShortDate(p.paymentDate) }}<template v-if="p.product"> · {{ p.product }}</template>
                     </div>
                   </div>
                   <div class="fw-bold flex-shrink-0" style="color: var(--profit-ink);">৳ {{ formatTaka(p.amount) }}</div>
@@ -2038,7 +2209,7 @@
           <div class="col-12">
             <div class="ledger-card p-3">
               <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
-                <h2 class="h6 fw-bold mb-0"><i class="bi bi-key me-2" aria-hidden="true"></i>Security &amp; Daily PIN (App_PIN)</h2>
+                <h2 class="h6 fw-bold mb-0"><i class="bi bi-key me-2" aria-hidden="true"></i>Security &amp; App PIN</h2>
                 <div class="d-flex align-items-center gap-2">
                   <span class="badge badge-subtle border tabular">{{ pinStatusText }}</span>
                   <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" @click="lockNow">
@@ -2048,7 +2219,7 @@
               </div>
               <form class="row g-2 align-items-center" @submit.prevent="updateAppPin">
                 <div class="col-7 col-sm-4 col-md-3">
-                  <label for="newAppPinInput" class="visually-hidden">New Daily PIN</label>
+                  <label for="newAppPinInput" class="visually-hidden">New PIN</label>
                   <input
                     id="newAppPinInput"
                     name="new-pin"
@@ -2072,7 +2243,7 @@
                   </button>
                 </div>
                 <div class="col-12 col-sm-5 col-md-7 small" style="color: var(--ink-muted);">
-                  Daily <code>App_PIN</code> unlocks once per day and is saved in the Sheet's <code>Settings</code> tab; <code>Master_PIN</code> unlocks for 1 month.
+                  <code>App_PIN</code> unlocks once per day and is saved in the Sheet's <code>Settings</code> tab.
                 </div>
               </form>
             </div>
@@ -2169,7 +2340,7 @@
                 v-model.trim="settingsDraft.sheetPin"
                 :type="showPin ? 'text' : 'password'"
                 class="form-control"
-                placeholder="App_PIN or Master_PIN from Settings tab"
+                placeholder="PIN from Settings tab"
                 autocomplete="off"
               >
               <button
@@ -2310,6 +2481,38 @@
                 @input="clearCustomerError('product')"
               >
               <div v-if="customerErrors.product" id="custProductErr" class="field-error">{{ customerErrors.product }}</div>
+            </div>
+          </div>
+
+          <div class="form-section-internal mb-3">
+            <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+              <label for="custBuyingPrice" class="form-label fw-semibold small mb-0">
+                Buying price (৳)
+              </label>
+              <span class="badge badge-subtle border small" style="color: var(--ink-muted);">
+                <i class="bi bi-eye-slash me-1" aria-hidden="true"></i>Internal only
+              </span>
+            </div>
+            <input
+              id="custBuyingPrice"
+              ref="custBuyingPriceInputRef"
+              v-model="customerForm.buyingPrice"
+              type="text"
+              inputmode="decimal"
+              class="form-control form-control-sm tabular"
+              placeholder="e.g. 24000 (your purchase cost — hidden from passbook)"
+            >
+            <div v-if="customerForm.id && !(Number(customerForm.buyingPrice) > 0)" class="small mt-1 fw-semibold" style="color: var(--warn-ink);">
+              <i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>Buying price not filled yet — add it for accurate internal profit stats.
+            </div>
+            <div v-else-if="previewBuyingProfit" class="small mt-1 tabular" style="color: var(--ink-muted);">
+              Est. true profit:
+              <strong :style="{ color: previewBuyingProfit.totalProfit >= 0 ? 'var(--profit-ink)' : 'var(--danger-ink)' }">
+                ৳ {{ formatTaka(previewBuyingProfit.totalProfit) }}
+              </strong>
+              <template v-if="previewBuyingProfit.retailMargin !== null">
+                (Margin ৳ {{ formatTaka(previewBuyingProfit.retailMargin) }} + EMI ৳ {{ formatTaka(previewBuyingProfit.emiCharge) }})
+              </template>
             </div>
           </div>
 
@@ -2571,19 +2774,9 @@
             <input id="payDate" v-model="paymentForm.paymentDate" type="date" class="form-control tabular" required>
           </div>
 
-          <fieldset class="mb-3">
-            <legend class="form-label fw-semibold small mb-1">Payment method</legend>
-            <div class="radio-pill-group">
-              <div v-for="m in ['Cash', 'bKash', 'Nagad', 'Bank']" :key="m">
-                <input :id="'payMethod_' + m" v-model="paymentForm.method" type="radio" name="paymentMethod" :value="m" class="radio-pill-input">
-                <label :for="'payMethod_' + m" class="radio-pill-label">{{ m }}</label>
-              </div>
-            </div>
-          </fieldset>
-
           <div class="mb-3">
             <label for="payNote" class="form-label fw-semibold small mb-1">Note (optional)</label>
-            <input id="payNote" v-model="paymentForm.note" type="text" class="form-control" placeholder="e.g. Partial payment, TrxID">
+            <input id="payNote" v-model="paymentForm.note" type="text" class="form-control" placeholder="e.g. Partial payment">
           </div>
 
           <div class="p-2 px-3 rounded-3 d-flex justify-content-between align-items-center small mb-2" style="background-color: var(--accent-soft);">
@@ -2720,6 +2913,29 @@
               <div class="deal-cell-label">Last month EMI</div>
               <div class="deal-cell-val">৳ {{ formatTaka(detailLedger.customer.lastEmi) }}</div>
             </div>
+            <template v-if="detailDealInfo.hasBuyingPrice">
+              <div>
+                <div class="deal-cell-label"><i class="bi bi-eye-slash me-1" aria-hidden="true"></i>Buying price (internal)</div>
+                <div class="deal-cell-val">৳ {{ formatTaka(detailDealInfo.buyingPrice) }}</div>
+              </div>
+              <div>
+                <div class="deal-cell-label">True total profit</div>
+                <div class="deal-cell-val" :style="{ color: detailDealInfo.trueTotalProfit >= 0 ? 'var(--profit-ink)' : 'var(--danger-ink)' }">
+                  ৳ {{ formatTaka(detailDealInfo.trueTotalProfit) }}
+                  <span v-if="detailDealInfo.retailMargin !== null" class="fw-normal small" style="color: var(--ink-muted);">
+                    (Margin ৳ {{ formatTaka(detailDealInfo.retailMargin) }})
+                  </span>
+                </div>
+              </div>
+            </template>
+          </div>
+          <div v-if="!detailDealInfo.hasBuyingPrice" class="missing-cost-banner mt-2 mb-0 py-2 px-2">
+            <span class="small">
+              <i class="bi bi-exclamation-triangle-fill me-1" aria-hidden="true"></i>Buying price missing (internal profit stats)
+            </span>
+            <button type="button" class="btn btn-sm btn-warning fw-semibold py-0 px-2" @click="openEditCustomerDialog(detailLedger.customer, true)">
+              Add buying price
+            </button>
           </div>
         </div>
 
@@ -2805,7 +3021,7 @@
           </div>
           <div v-for="p in detailLedger.paymentsDesc" :key="p.id" class="ledger-row px-0">
             <div class="min-w-0">
-              <div class="fw-bold small tabular">৳ {{ formatTaka(p.amount) }} · {{ p.method }}</div>
+              <div class="fw-bold small tabular">৳ {{ formatTaka(p.amount) }}</div>
               <div class="small tabular" style="color: var(--ink-muted);">
                 {{ formatShortDate(p.paymentDate) }}<span v-if="p.note"> · {{ p.note }}</span>
               </div>
@@ -2880,7 +3096,7 @@
           </div>
           <div v-if="receiptLedger.customer.phone" class="receipt-line">
             <span>{{ receiptStrings.phone }}</span>
-            <span class="tabular">{{ receiptLedger.customer.phone }}</span>
+            <span class="tabular">{{ phoneInfo(receiptLedger.customer.phone) ? phoneInfo(receiptLedger.customer.phone).display : receiptLedger.customer.phone }}</span>
           </div>
           <div class="receipt-line">
             <span>{{ receiptStrings.item }}</span>
@@ -2895,6 +3111,10 @@
               <span>{{ receiptStrings.marketPrice }}</span>
               <span class="tabular">৳ {{ formatTaka(receiptLedger.customer.marketPrice) }}</span>
             </div>
+            <div v-if="getCustomerTotalEmiPrice(receiptLedger.customer) > 0" class="receipt-line small fw-semibold">
+              <span>{{ receiptStrings.totalEmiPrice }}</span>
+              <span class="tabular">৳ {{ formatTaka(getCustomerTotalEmiPrice(receiptLedger.customer)) }}</span>
+            </div>
             <div v-if="Number(receiptLedger.customer.downPayment) > 0" class="receipt-line small" style="color: #52607A;">
               <span>{{ receiptStrings.downPayment }}</span>
               <span class="tabular">৳ {{ formatTaka(receiptLedger.customer.downPayment) }}</span>
@@ -2907,10 +3127,6 @@
             <div class="receipt-line">
               <span>{{ receiptStrings.paidAmount }}</span>
               <strong class="tabular">৳ {{ formatTaka(receiptState.payment.amount) }}</strong>
-            </div>
-            <div class="receipt-line">
-              <span>{{ receiptStrings.method }}</span>
-              <span>{{ receiptState.payment.method }}</span>
             </div>
             <div class="receipt-line">
               <span>{{ receiptStrings.paymentDate }}</span>
@@ -2981,7 +3197,7 @@
               :key="p.id"
               class="receipt-line small"
             >
-              <span class="tabular">{{ formatShortDate(p.paymentDate) }} ({{ p.method }})</span>
+              <span class="tabular">{{ formatShortDate(p.paymentDate) }}</span>
               <span class="tabular">৳ {{ formatTaka(p.amount) }}</span>
             </div>
           </template>
@@ -2998,22 +3214,25 @@
         </div>
       </div>
 
-      <div v-if="receiptLedger" class="dialog-footer flex-wrap">
+      <div v-if="receiptLedger" class="dialog-footer receipt-dialog-footer flex-wrap">
+        <button type="button" class="btn btn-success flex-grow-1" :disabled="receiptExporting" @click="shareReceiptImage">
+          <i class="bi bi-whatsapp me-1" aria-hidden="true"></i>{{ receiptExporting ? 'Preparing...' : 'Share Image' }}
+        </button>
+        <button type="button" class="btn btn-accent flex-grow-1" :disabled="receiptExporting" @click="downloadReceiptJpg">
+          <i class="bi bi-file-earmark-image me-1" aria-hidden="true"></i>{{ receiptExporting ? 'Saving...' : 'Save JPG' }}
+        </button>
+        <button type="button" class="btn btn-outline-secondary flex-grow-1" @click="copyReceipt">
+          <i class="bi bi-clipboard me-1" aria-hidden="true"></i>Copy
+        </button>
         <a
           v-if="phoneInfo(receiptLedger.customer.phone)"
           :href="whatsAppReceiptUrl"
           target="_blank"
           rel="noopener noreferrer"
-          class="btn btn-success flex-grow-1"
+          class="btn btn-outline-success flex-grow-1"
         >
-          <i class="bi bi-whatsapp me-1"></i>WhatsApp
+          <i class="bi bi-chat-text me-1" aria-hidden="true"></i>WA Text
         </a>
-        <button type="button" class="btn btn-outline-secondary flex-grow-1" @click="copyReceipt">
-          <i class="bi bi-clipboard me-1"></i>Copy
-        </button>
-        <button type="button" class="btn btn-accent flex-grow-1" @click="printReceipt">
-          <i class="bi bi-printer me-1"></i>Print
-        </button>
       </div>
     </dialog>
 
