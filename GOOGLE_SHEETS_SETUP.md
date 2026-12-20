@@ -12,11 +12,11 @@ Connect the app to your own Google Sheet in about 2 minutes so you can view, bac
 1. In the spreadsheet menu, open **Extensions → Apps Script**.
 2. Delete any existing code in `Code.gs`.
 3. Open [`apps-script/Code.gs`](apps-script/Code.gs) from this folder, copy the entire file, and paste it into the Apps Script editor.
-4. *(Optional PIN protection)* Change `var DEFAULT_PIN = "";` at the top of `Code.gs` to your own secret PIN (for example, `var DEFAULT_PIN = "4820";`), or add a Script Property named `SHOP_PIN` under **Project Settings → Script properties**.
+4. *(PIN protection)* Keep `App_PIN` blank in the repo; after the first run creates the `Settings` tab, enter your live PIN directly inside the Sheet's `Settings` tab (or set `APP_PIN` in **Project Settings → Script properties**).
 5. Click **Save** (`Ctrl + S`).
 
 ## Step 3: Initialize Tabs & Deploy as Web App
-1. *(Optional)* In the toolbar dropdown, select `setupSheets` and click **Run** once to create the `Summary`, `Customers`, and `Payments` tabs immediately (the first sync also creates them automatically).
+1. *(Optional)* In the toolbar dropdown, select `setupSheets` and click **Run** once to create the `Summary`, `Customers` (including internal `buyingPrice` column), `Payments`, and `Settings` tabs immediately (the first sync also creates them automatically).
    - If Google asks for authorization, click **Review permissions → Choose your Google account → Advanced → Go to ... (unsafe) → Allow**.
 2. Click **Deploy → New deployment**.
 3. Click the gear icon next to **Select type** and choose **Web app**.
@@ -28,14 +28,14 @@ Connect the app to your own Google Sheet in about 2 minutes so you can view, bac
 
 ## Step 4: Connect in the App
 1. Open the **Customer Due Tracker** app on desktop or mobile.
-2. Tap the **Mode** button in the top-right header (`Test Data` / `Live Sync`).
-3. Switch to **Live Sync**, paste your **Apps Script Web App URL** and **Shop PIN** (if set), then tap **Connect & Sync** (or **Push Live Data** if you already entered real customers in Live Sync mode).
+2. Open **Google Sheet Sync** (from the lock screen or **Settings** tab).
+3. Paste your **Apps Script Web App URL** and **Shop PIN**, then tap **Connect & Sync**.
 
-> **Tip:** **Test Data** mode is completely separate from **Live Sync** mode, so experimenting with sample customers never modifies your Google Sheet.
+> **Tip:** On local dev hosts (`localhost` / `127.0.0.1`), **Test Data** mode is isolated from **Live Sync** mode, so sample data never touches your Google Sheet. Production deployments run in **Live Sync** mode only.
 
 ---
 
-## How Offline Sync Works
-- Every customer add/edit and payment collection saves **immediately** on your phone (`localStorage`), so the app works even with no mobile internet.
-- Changes made while offline are stored in a **Pending sync** queue and automatically pushed to your Google Sheet when you reconnect or tap the **Sync** icon.
-- If you ever edit `Code.gs` later, choose **Deploy → Manage deployments → Edit (pencil) → New version → Deploy** so the same Web App URL stays active.
+## How Live-Only Sync Works
+- Live customer and payment records are **always loaded directly from Google Sheets into memory** (no offline record caching in `localStorage` or Service Worker).
+- Adding, editing, or deleting a customer or payment requires an active internet connection and writes directly to Google Sheets before updating the UI.
+- If you edit `Code.gs` later, deploy a new version (`Deploy → Manage deployments → Edit → New version → Deploy`, or `clasp deploy -i <deploymentId>`) so the same Web App URL stays active.
