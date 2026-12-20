@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <title>Shohag Shop — Customer due tracker</title>
+  <meta name="color-scheme" content="light dark">
+  <script>
+    window.__deferredInstallPrompt = null;
+    window.addEventListener("beforeinstallprompt", function (e) {
+      e.preventDefault();
+      window.__deferredInstallPrompt = e;
+    });
+    (function () {
+      try {
+        var saved = localStorage.getItem("shohag_due_theme");
+        var scheme = (saved === "light" || saved === "dark") ? saved : "light dark";
+        var meta = document.querySelector('meta[name="color-scheme"]');
+        if (meta) meta.content = scheme;
+        var prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+        var isDark = saved === "dark" ? true : (saved === "light" ? false : prefersDark);
+        document.documentElement.setAttribute("data-bs-theme", isDark ? "dark" : "light");
+      } catch (e) {}
+    })();
+  </script>
+  <meta name="theme-color" content="#0284C7">
+  <link rel="icon" href="./favicon.ico" type="image/x-icon">
+  <link rel="icon" href="./icon.svg" type="image/svg+xml">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="apple-touch-icon" href="./icon-192.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Bengali:wght@400;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script type="module" crossorigin src="./assets/index-DfrtgsOc.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-Bjkrnhi-.css">
+</head>
+<body>
+  <div id="app"></div>
+</body>
+</html>
