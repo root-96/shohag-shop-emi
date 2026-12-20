@@ -133,7 +133,7 @@ onMounted(async () => {
     <main v-if="store.loadingLive.value" class="pin-gate d-flex align-items-center justify-content-center min-vh-100 p-3">
       <div class="ledger-card p-4 text-center" style="max-width: 340px; width: 100%;">
         <div class="spinner-border text-primary mb-3" role="status" aria-label="Loading live data"></div>
-        <h1 class="h6 fw-bold mb-1">{{ store.settings.shopName || 'Shohag Shop' }}</h1>
+        <h1 class="h6 fw-bold mb-1">{{ store.settings.shopName || store.DEFAULT_SHOP_NAME }}</h1>
         <p class="small mb-0" style="color: var(--ink-muted);">Loading live data from Google Sheet...</p>
       </div>
     </main>

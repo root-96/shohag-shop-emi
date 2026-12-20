@@ -1,3 +1,4 @@
+import { DEFAULT_SHOP_NAME } from './constants.js'
 import { formatShortDate, todayIso } from './date.js'
 import { formatTaka, getCustomerTotalEmiPrice, normalizeBdPhone } from './format.js'
 
@@ -129,7 +130,7 @@ export function buildReceiptFilename(shopName, mode, customerName, dateIso) {
 }
 
 export function formatReceiptText(opts) {
-  const shopName = (opts.shopName || 'Shohag Shop').trim()
+  const shopName = (opts.shopName || DEFAULT_SHOP_NAME).trim()
   const { customer, ledger, payment } = opts
   const mode = opts.mode || 'ledger'
   const refDate = opts.today || todayIso()

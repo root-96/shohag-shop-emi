@@ -10,7 +10,7 @@ const store = useAppStore()
       <div class="d-flex align-items-center gap-2 min-w-0">
         <span class="brand-badge" aria-hidden="true"><i class="bi bi-journal-check"></i></span>
         <div class="min-w-0">
-          <h1 class="h6 fw-bold lh-sm mb-0 text-truncate">{{ store.settings.shopName || 'Shohag Shop' }}</h1>
+          <h1 class="h6 fw-bold lh-sm mb-0 text-truncate">{{ store.settings.shopName || store.DEFAULT_SHOP_NAME }}</h1>
           <div class="small lh-1" style="color: var(--ink-muted);">Customer due tracker</div>
         </div>
       </div>

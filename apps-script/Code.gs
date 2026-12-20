@@ -1,5 +1,5 @@
 /**
- * Shohag Shop — Customer Due Tracker (Google Apps Script Backend)
+ * বিসমিল্লাহ টেলিকম — Customer Due Tracker (Google Apps Script Backend)
  *
  * Tabs managed automatically:
  * - Customers
@@ -21,7 +21,7 @@ var SETTINGS_SHEET = "Settings";
 // Leave App_PIN / Master_PIN blank in repo; configure actual PINs inside the live Sheet's Settings tab or Script Properties.
 var SETTINGS_HEADERS = ["Config_Key", "Config_Value"];
 var DEFAULT_SETTINGS_ROWS = [
-  ["Shop_Name", "Shohag Shop"],
+  ["Shop_Name", "বিসমিল্লাহ টেলিকম"],
   ["Currency", "৳"],
   ["Timezone", "Asia/Dhaka"],
   ["App_PIN", ""],
@@ -79,7 +79,7 @@ function publicSettings_(settingsMap, pins) {
   var s = settingsMap || {};
   var p = pins || {};
   return {
-    shopName: s.Shop_Name || "Shohag Shop",
+    shopName: s.Shop_Name || "বিসমিল্লাহ টেলিকম",
     currency: s.Currency || "৳",
     timezone: s.Timezone || "Asia/Dhaka",
     pinRequired: Boolean(p.appPin || p.masterPin)
@@ -263,7 +263,7 @@ function setupSheets() {
   var summary = ss.getSheetByName(SUMMARY_SHEET);
   if (!summary) {
     summary = ss.insertSheet(SUMMARY_SHEET, 0);
-    summary.getRange("A1:B1").setValues([["Shohag Shop — Due Summary", "Value"]]);
+    summary.getRange("A1:B1").setValues([["বিসমিল্লাহ টেলিকম — Due Summary", "Value"]]);
     summary.getRange("A1:B1")
       .setBackground("#0284C7")
       .setFontColor("#FFFFFF")
@@ -486,7 +486,7 @@ function doGet(e) {
   if (params.action) {
     return jsonOut_({ ok: false, error: "GET API requests are disabled. Use POST." });
   }
-  return jsonOut_({ ok: true, service: "Shohag Shop Customer Due Tracker" });
+  return jsonOut_({ ok: true, service: "বিসমিল্লাহ টেলিকম Customer Due Tracker" });
 }
 
 function doPost(e) {

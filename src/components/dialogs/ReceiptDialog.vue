@@ -43,7 +43,7 @@ const store = useAppStore()
       <div class="printable-receipt">
         <div class="d-flex align-items-start justify-content-between gap-2">
           <div>
-            <div class="fw-bold fs-6">{{ store.settings.shopName || 'Shohag Shop' }}</div>
+            <div class="fw-bold fs-6">{{ store.settings.shopName || store.DEFAULT_SHOP_NAME }}</div>
             <div class="small" style="color: #52607A;">
               {{
                 store.receiptState.mode === 'payment'

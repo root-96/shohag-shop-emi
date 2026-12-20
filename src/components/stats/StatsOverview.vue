@@ -339,6 +339,73 @@ useChartLifecycle(
       </div>
     </div>
 
+    <div v-if="store.businessStats.value.buyingSummary.dealsWithBuyingPrice > 0" class="ledger-card p-3 mb-3">
+      <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+          <h2 class="h6 fw-bold mb-0">
+            <i class="bi bi-bag-check me-2" aria-hidden="true"></i>True Profit Summary (Buy Price)
+          </h2>
+          <span class="badge badge-subtle border" style="color: var(--ink-muted);">
+            <i class="bi bi-eye-slash me-1" aria-hidden="true"></i>Internal only
+          </span>
+          <span class="badge badge-subtle border tabular" style="color: var(--profit-ink);">
+            True ROI {{ store.businessStats.value.buyingSummary.trueRoiPct >= 0 ? '+' : '' }}{{ store.businessStats.value.buyingSummary.trueRoiPct }}%
+          </span>
+        </div>
+        <button
+          type="button"
+          class="btn btn-sm btn-outline-secondary py-0 px-2"
+          @click="store.statsSubTab.value = 'profit'"
+        >
+          Full analysis <i class="bi bi-arrow-right ms-1" aria-hidden="true"></i>
+        </button>
+      </div>
+
+      <div class="stats-three-grid tabular mb-2">
+        <div class="stats-invest-tile is-accent">
+          <div class="stats-kpi-label">Profit at market price</div>
+          <div class="fs-5 fw-bold" style="color: var(--accent-text);">
+            ৳ {{ store.formatTaka(store.businessStats.value.buyingSummary.totalRetailMargin) }}
+          </div>
+          <div class="small" style="color: var(--ink-muted);">
+            {{ store.businessStats.value.buyingSummary.retailMarginSharePct }}% of total · {{ store.businessStats.value.buyingSummary.retailMarginOnCostPct >= 0 ? '+' : '' }}{{ store.businessStats.value.buyingSummary.retailMarginOnCostPct }}% on buy
+          </div>
+        </div>
+        <div class="stats-invest-tile is-profit">
+          <div class="stats-kpi-label">Profit by EMI charge</div>
+          <div class="fs-5 fw-bold" style="color: var(--profit-ink);">
+            ৳ {{ store.formatTaka(store.businessStats.value.buyingSummary.totalEmiChargeOnBuying) }}
+          </div>
+          <div class="small" style="color: var(--ink-muted);">
+            {{ store.businessStats.value.buyingSummary.emiChargeSharePct }}% of total · +{{ store.businessStats.value.buyingSummary.emiChargeOnCostPct }}% on buy
+          </div>
+        </div>
+        <div class="stats-invest-tile is-teal">
+          <div class="stats-kpi-label">Combined total profit</div>
+          <div class="fs-5 fw-bold" style="color: light-dark(#0F766E, #5EEAD4);">
+            ৳ {{ store.formatTaka(store.businessStats.value.buyingSummary.totalTrueExpectedProfit) }}
+          </div>
+          <div class="small" style="color: var(--ink-muted);">
+            Buy ৳ {{ store.formatTaka(store.businessStats.value.buyingSummary.totalBuyingCost) }} · {{ store.businessStats.value.buyingSummary.dealsWithBuyingPrice }}/{{ store.businessStats.value.totalCustomers }} tracked
+          </div>
+        </div>
+      </div>
+
+      <div
+        v-if="store.businessStats.value.buyingSummary.trueProfitMixSegments.length > 0"
+        class="stats-book-bar"
+        role="img"
+        :aria-label="'Combined profit mix: Market ' + store.businessStats.value.buyingSummary.retailMarginSharePct + '%, EMI ' + store.businessStats.value.buyingSummary.emiChargeSharePct + '%'"
+      >
+        <div
+          v-for="seg in store.businessStats.value.buyingSummary.trueProfitMixSegments"
+          :key="seg.key"
+          class="stats-book-seg"
+          :style="{ width: seg.widthPct + '%', backgroundColor: seg.color }"
+        ></div>
+      </div>
+    </div>
+
     <div class="ledger-card p-3 mb-3">
       <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
         <h2 class="h6 fw-bold mb-0">

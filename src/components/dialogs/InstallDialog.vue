@@ -16,10 +16,10 @@ const iconUrl = `${import.meta.env.BASE_URL}icon-192.png`
   >
     <div class="dialog-header p-3 border-bottom d-flex align-items-center justify-content-between gap-2">
       <div class="d-flex align-items-center gap-2 min-w-0">
-        <img :src="iconUrl" alt="Shohag Shop app icon" class="install-app-icon" width="42" height="42">
+        <img :src="iconUrl" :alt="(store.settings.shopName || store.DEFAULT_SHOP_NAME) + ' app icon'" class="install-app-icon" width="42" height="42">
         <div class="min-w-0">
           <h2 id="installDialogTitle" class="h6 mb-0 fw-bold text-truncate">
-            Install {{ store.settings.shopName || 'Shohag Shop' }}
+            Install {{ store.settings.shopName || store.DEFAULT_SHOP_NAME }}
           </h2>
           <div class="small text-truncate" style="color: var(--ink-muted);">Fast home-screen app · live Google Sheet sync</div>
         </div>

@@ -1,3 +1,4 @@
+export const DEFAULT_SHOP_NAME = 'বিসমিল্লাহ টেলিকম'
 export const APP_VERSION = 'v2.3.0'
 export const APP_RELEASE_DATE = '20/12/2026'
 export const DEFAULT_SHEET_URL =

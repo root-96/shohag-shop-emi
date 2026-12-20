@@ -1,4 +1,5 @@
 import { triggerBlobDownload } from './browser.js'
+import { DEFAULT_SHOP_NAME } from './constants.js'
 import { formatShortDate, todayIso } from './date.js'
 import { formatTaka, getCustomerTotalEmiPrice, normalizeBdPhone } from './format.js'
 import { getReceiptStrings } from './receipt.js'
@@ -28,7 +29,7 @@ export async function renderReceiptToCanvas(opts) {
       await document.fonts.ready
     } catch {}
   }
-  const shopName = (opts.shopName || 'Shohag Shop').trim()
+  const shopName = (opts.shopName || DEFAULT_SHOP_NAME).trim()
   const { customer, ledger, payment } = opts
   const mode = opts.mode || 'ledger'
   const refDate = opts.today || todayIso()

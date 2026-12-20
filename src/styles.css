@@ -1289,6 +1289,28 @@ dialog::backdrop {
   gap: 0.6rem;
 }
 
+.stats-three-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.6rem;
+}
+
+@media (min-width: 640px) {
+  .stats-three-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.stats-mini-split-bar {
+  display: flex;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--surface-subtle);
+  overflow: clip;
+  margin-top: 0.25rem;
+  min-width: 72px;
+}
+
 @container (inline-size >= 760px) {
   .stats-invest-grid {
     grid-template-columns: repeat(4, minmax(0, 1fr));

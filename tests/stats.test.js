@@ -50,6 +50,19 @@ describe('Stats date ranges & business metrics', () => {
     expect(stats.buyingSummary.netCapitalOutlaid).toBe(88700)
     expect(stats.buyingSummary.totalTrueExpectedProfit).toBe(40300)
     expect(stats.buyingSummary.trueRoiPct).toBe(45.4)
+    expect(
+      stats.buyingSummary.totalRetailMargin +
+        stats.buyingSummary.totalEmiChargeOnBuying +
+        stats.buyingSummary.totalUnattributedTrueProfit
+    ).toBe(stats.buyingSummary.totalTrueExpectedProfit)
+    expect(stats.buyingSummary.retailMarginSharePct + stats.buyingSummary.emiChargeSharePct).toBe(100)
+    expect(stats.buyingSummary.trueDealProfits).toHaveLength(4)
+    expect(stats.buyingSummary.trueProfitMixSegments.map((seg) => seg.key)).toEqual(['market_margin', 'emi_charge'])
+    expect(stats.buyingSummary.proRataTrueProfitEarned).toBeGreaterThan(0)
+    expect(stats.buyingSummary.pendingTrueProfit).toBe(
+      stats.buyingSummary.totalTrueExpectedProfit - stats.buyingSummary.proRataTrueProfitEarned
+    )
+    expect(stats.buyingSummary.lossDealsCount).toBe(0)
 
     expect(stats.collectionsTimeline.reduce((s, m) => s + m.amount, 0)).toBe(23565)
     expect(stats.forecastTimeline.reduce((s, m) => s + m.expected, 0)).toBe(stats.totalRemainingDue)
@@ -74,6 +87,24 @@ describe('Stats date ranges & business metrics', () => {
     expect(s.buyingSummary.totalTrueExpectedProfit).toBe(3100)
     expect(s.buyingSummary.trueRoiPct).toBe(47.7)
     expect(s.buyingSummary.realizedTrueProfit).toBe(3100)
+  })
+
+  it('flags negative market margin / loss deals and reconciles unattributed profit when marketPrice is blank', () => {
+    const customers = [
+      { id: 'l1', name: 'LossDeal', product: 'Phone', buyingPrice: 12000, marketPrice: 11000, downPayment: 2000, totalDue: 9500, months: 3, lmonthPct: 75, saleDate: '2026-11-01', firstDueDate: '2026-12-01' },
+      { id: 'l2', name: 'NoMarket', product: 'Fan', buyingPrice: 3000, marketPrice: 0, downPayment: 500, totalDue: 3500, months: 2, lmonthPct: 100, saleDate: '2026-11-01', firstDueDate: '2026-12-01' }
+    ]
+    const ledgers = customers.map((c) => computeCustomerLedger(c, [], '2026-12-17'))
+    const s = computeBusinessStats(ledgers, [], '2026-12-17')
+    expect(s.buyingSummary.lossDealsCount).toBe(1)
+    expect(s.buyingSummary.totalRetailMargin).toBe(-1000)
+    expect(s.buyingSummary.totalEmiChargeOnBuying).toBe(500)
+    expect(s.buyingSummary.totalUnattributedTrueProfit).toBe(1000)
+    expect(
+      s.buyingSummary.totalRetailMargin +
+        s.buyingSummary.totalEmiChargeOnBuying +
+        s.buyingSummary.totalUnattributedTrueProfit
+    ).toBe(s.buyingSummary.totalTrueExpectedProfit)
   })
 
   it('resolves date ranges including Jan rollover, leap years, and inverted custom dates', () => {

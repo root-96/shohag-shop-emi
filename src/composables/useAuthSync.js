@@ -3,6 +3,7 @@ import { triggerBlobDownload } from '../utils/browser.js'
 import {
   APP_VERSION,
   DEFAULT_SHEET_URL,
+  DEFAULT_SHOP_NAME,
   IS_LOCAL_HOST,
   STORAGE_KEYS
 } from '../utils/constants.js'
@@ -20,7 +21,7 @@ export function createAuthSyncStore({
 }) {
   const savedSettings = safeReadJson(STORAGE_KEYS.SETTINGS, {})
   const settings = reactive({
-    shopName: 'Shohag Shop',
+    shopName: DEFAULT_SHOP_NAME,
     defaultLmonthPct: 75,
     sheetUrl: DEFAULT_SHEET_URL,
     sheetPin: '',
@@ -171,7 +172,7 @@ export function createAuthSyncStore({
   }
 
   function persistSettingsFromDraft() {
-    settings.shopName = (settingsDraft.shopName || 'Shohag Shop').trim()
+    settings.shopName = (settingsDraft.shopName || DEFAULT_SHOP_NAME).trim()
     settings.defaultLmonthPct = Math.min(100, Math.max(0, Number(settingsDraft.defaultLmonthPct ?? 75)))
     settings.sheetUrl = (settingsDraft.sheetUrl || '').trim()
     settings.sheetPin = (settingsDraft.sheetPin || '').trim()
@@ -449,7 +450,7 @@ export function createAuthSyncStore({
   }
 
   async function saveShopPreferences() {
-    const nextName = (settingsDraft.shopName || 'Shohag Shop').trim()
+    const nextName = (settingsDraft.shopName || DEFAULT_SHOP_NAME).trim()
     const nextPct = Math.min(100, Math.max(0, Number(settingsDraft.defaultLmonthPct ?? 75)))
     if ((appMode.value === 'live' || !IS_LOCAL_HOST) && settings.sheetUrl && isUnlocked.value) {
       if (saving.value) return

@@ -209,6 +209,9 @@ describe('Passbook text, total EMI price, filename & privacy invariants', () => 
     expect(buildReceiptFilename('Shohag Shop', 'passbook', 'Karim Mia', '2026-12-15')).toBe(
       'Shohag-Shop_passbook_Karim-Mia_15-12-2026.jpg'
     )
+    expect(buildReceiptFilename('বিসমিল্লাহ টেলিকম', 'passbook', 'Karim Mia', '2026-12-15')).toBe(
+      'বিসমিল্লাহ-টেলিকম_passbook_Karim-Mia_15-12-2026.jpg'
+    )
     expect(buildReceiptFilename('সোহাগ শপ', 'payment', 'রফিক', '2026-12-05')).toBe(
       'সোহাগ-শপ_receipt_রফিক_05-12-2026.jpg'
     )

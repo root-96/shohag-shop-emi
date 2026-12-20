@@ -52,6 +52,7 @@ export function computeBusinessStats(ledgers, allPayments, today, rangeOpts) {
     totalMarketPrice: 0,
     dealsWithMarketPrice: 0,
     dealsWithBuyingPrice: 0,
+    dealsWithBothBuyAndMarket: 0,
     totalBuyingCost: 0,
     netCapitalOutlaid: 0,
     buyingTrackedDownPayment: 0,
@@ -62,9 +63,14 @@ export function computeBusinessStats(ledgers, allPayments, today, rangeOpts) {
     totalRetailMargin: 0,
     totalTrueExpectedProfit: 0,
     totalEmiChargeOnBuying: 0,
+    totalUnattributedTrueProfit: 0,
     perDealRealizedTrueProfit: 0,
     trueProfitableDealsCount: 0,
+    proRataTrueProfitEarned: 0,
+    overdueTrueProfitAtRisk: 0,
+    lossDealsCount: 0,
     missingBuyingPriceCustomers: [],
+    trueDealProfits: [],
     totalEmiCharge: 0,
     totalPrincipalInvested: 0,
     trackedDownPayment: 0,
@@ -144,19 +150,72 @@ export function computeBusinessStats(ledgers, allPayments, today, rangeOpts) {
     if (bp > 0) {
       profitAcc.dealsWithBuyingPrice++
       profitAcc.totalBuyingCost += bp
-      profitAcc.netCapitalOutlaid += Math.max(0, bp - dp)
+      const bpNetCap = Math.max(0, bp - dp)
+      profitAcc.netCapitalOutlaid += bpNetCap
       profitAcc.buyingTrackedDownPayment += dp
       profitAcc.buyingTrackedFinanced += cFinanced
       profitAcc.buyingTrackedCollected += l.totalPaid
       profitAcc.buyingTrackedReturned += dealTotalReturned
       profitAcc.buyingTrackedExpectedReturn += dealTotalSell
-      profitAcc.totalRetailMargin += mp > 0 ? mp - bp : 0
-      profitAcc.totalEmiChargeOnBuying += mp > 0 ? Math.max(0, cFinanced - Math.max(0, mp - dp)) : 0
-      profitAcc.totalTrueExpectedProfit += dealTotalSell - bp
+      const dealRetailMargin = mp > 0 ? mp - bp : 0
+      const dealEmiChargeOnBp = mp > 0 ? Math.max(0, cFinanced - Math.max(0, mp - dp)) : 0
+      const dealTrueProfit = dealTotalSell - bp
+      const dealUnattributed = mp > 0 ? dealTrueProfit - (dealRetailMargin + dealEmiChargeOnBp) : dealTrueProfit
+      if (mp > 0) profitAcc.dealsWithBothBuyAndMarket++
+      profitAcc.totalRetailMargin += dealRetailMargin
+      profitAcc.totalEmiChargeOnBuying += dealEmiChargeOnBp
+      profitAcc.totalTrueExpectedProfit += dealTrueProfit
+      profitAcc.totalUnattributedTrueProfit += dealUnattributed
+      if (dealTrueProfit < 0 || (mp > 0 && dealRetailMargin < 0)) {
+        profitAcc.lossDealsCount++
+      }
+      const dealTrueProRata =
+        dealTotalSell > 0
+          ? dealTrueProfit > 0
+            ? Math.min(dealTrueProfit, Math.round(dealTrueProfit * (dealTotalReturned / dealTotalSell)))
+            : Math.round(dealTrueProfit * Math.min(1, dealTotalReturned / dealTotalSell))
+          : 0
+      const dealTruePending = dealTrueProfit > 0 ? Math.max(0, dealTrueProfit - dealTrueProRata) : 0
+      const dealTrueOverdueRisk =
+        dealTotalSell > 0 && dealTrueProfit > 0
+          ? Math.min(dealTruePending, Math.round(dealTrueProfit * (l.overdueAmount / dealTotalSell)))
+          : 0
+      profitAcc.proRataTrueProfitEarned += dealTrueProRata
+      profitAcc.overdueTrueProfitAtRisk += dealTrueOverdueRisk
       if (dealTotalReturned > bp) {
         profitAcc.perDealRealizedTrueProfit += dealTotalReturned - bp
         profitAcc.trueProfitableDealsCount++
       }
+      const positiveSplitBase = Math.max(0, dealRetailMargin) + Math.max(0, dealEmiChargeOnBp)
+      profitAcc.trueDealProfits.push({
+        customerId: c.id || '',
+        customerName: c.name || 'Customer',
+        product: c.product || '',
+        buyingPrice: bp,
+        marketPrice: mp,
+        downPayment: dp,
+        totalSellPrice: dealTotalSell,
+        totalReturned: dealTotalReturned,
+        retailMargin: mp > 0 ? dealRetailMargin : null,
+        emiChargeProfit: mp > 0 ? dealEmiChargeOnBp : null,
+        trueExpectedProfit: dealTrueProfit,
+        marketProfitSharePct:
+          mp > 0 && positiveSplitBase > 0 ? Math.round((Math.max(0, dealRetailMargin) / positiveSplitBase) * 100) : 0,
+        emiProfitSharePct:
+          mp > 0 && positiveSplitBase > 0 ? Math.round((Math.max(0, dealEmiChargeOnBp) / positiveSplitBase) * 100) : 0,
+        trueRoiPct: bpNetCap > 0 ? Number(((dealTrueProfit / bpNetCap) * 100).toFixed(1)) : 0,
+        markupOnCostPct: Number(((dealTrueProfit / bp) * 100).toFixed(1)),
+        netMarginPct: dealTotalSell > 0 ? Number(((dealTrueProfit / dealTotalSell) * 100).toFixed(1)) : 0,
+        proRataTrueEarned: dealTrueProRata,
+        earnedPct:
+          dealTrueProfit > 0
+            ? Math.min(100, Math.round((Math.max(0, dealTrueProRata) / dealTrueProfit) * 100))
+            : dealTotalReturned >= bp
+              ? 100
+              : 0,
+        isBuyingCostRecovered: dealTotalReturned >= bp,
+        hasLoss: dealTrueProfit < 0 || (mp > 0 && dealRetailMargin < 0)
+      })
     } else {
       profitAcc.missingBuyingPriceCustomers.push({
         customerId: c.id || '',

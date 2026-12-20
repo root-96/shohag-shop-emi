@@ -1,5 +1,6 @@
 import { computed, ref } from 'vue'
 import { copyTextToClipboard, triggerBlobDownload } from '../utils/browser.js'
+import { DEFAULT_SHOP_NAME } from '../utils/constants.js'
 import { addDaysIso, formatShortDate } from '../utils/date.js'
 import { formatTaka } from '../utils/format.js'
 import { computeBusinessStats, resolveStatsDateRange } from '../utils/stats.js'
@@ -63,7 +64,7 @@ export function createStatsStore({
     const inv = s.investmentSummary || {}
     const bs = s.buyingSummary || {}
     const pb = s.profitBreakdown || {}
-    const shopName = (settings.shopName || 'Shohag Shop').trim()
+    const shopName = (settings.shopName || DEFAULT_SHOP_NAME).trim()
     const lines = [
       `*${shopName}* — EMI Stats Snapshot (${formatShortDate(today.value)})`,
       `Mode: ${modeLabel.value} | Customers: ${s.totalCustomers} (${s.activeCount} active, ${s.paidCount} paid off)`,
@@ -73,7 +74,13 @@ export function createStatsStore({
     ]
     if (bs.dealsWithBuyingPrice > 0) {
       lines.push(
-        `Internal Buying Cost (${bs.dealsWithBuyingPrice}/${s.totalCustomers} tracked): Cost ৳ ${formatTaka(bs.totalBuyingCost)} | True Profit ৳ ${formatTaka(bs.totalTrueExpectedProfit)} (ROI +${bs.trueRoiPct}%)`
+        `Internal Buying Cost (${bs.dealsWithBuyingPrice}/${s.totalCustomers} tracked): Buy Cost ৳ ${formatTaka(bs.totalBuyingCost)} | Net Outlaid ৳ ${formatTaka(bs.netCapitalOutlaid)}`
+      )
+      lines.push(
+        `Market Sale Profit: ৳ ${formatTaka(bs.totalRetailMargin)} (${bs.retailMarginSharePct}%) | EMI Charge Profit: ৳ ${formatTaka(bs.totalEmiChargeOnBuying)} (${bs.emiChargeSharePct}%) | Combined Profit: ৳ ${formatTaka(bs.totalTrueExpectedProfit)} (True ROI +${bs.trueRoiPct}%)`
+      )
+      lines.push(
+        `True Profit Status: Pro-Rata Earned ৳ ${formatTaka(bs.proRataTrueProfitEarned)} (${bs.proRataTrueEarnedPct}%) | Realized Above Buy Cost ৳ ${formatTaka(bs.perDealRealizedTrueProfit)}`
       )
     }
     if (inv.dealsWithMarketPrice > 0) {
@@ -104,7 +111,7 @@ export function createStatsStore({
     const pb = s.profitBreakdown || {}
     const rows = [
       ['Section', 'Metric / Customer', 'Value / Item', 'Extra', 'Notes'],
-      ['Summary', 'As of', formatShortDate(today.value), modeLabel.value, settings.shopName || 'Shohag Shop'],
+      ['Summary', 'As of', formatShortDate(today.value), modeLabel.value, settings.shopName || DEFAULT_SHOP_NAME],
       ['Summary', 'Total Customers', s.totalCustomers, `${s.activeCount} active`, `${s.paidCount} paid off`],
       ['Summary', 'Total Remaining Due', s.totalRemainingDue, `Collection Rate ${s.collectionPct}%`, ''],
       ['Summary', 'Due Till Today', s.totalDueTillToday, `Overdue ${s.totalOverdue}`, `PAR ${s.parPct}%`],
@@ -113,17 +120,30 @@ export function createStatsStore({
       ['Summary', 'Capital Invested', inv.totalPrincipalInvested || 0, `Cash returned ${inv.cashReturnedOnTracked || 0}`, `${inv.capitalRecoveredPct || 0}% recovered`],
       ['Summary', 'Expected EMI Profit', pb.expectedProfit || 0, `ROI +${inv.roiPct || 0}%`, `Pro-rata earned ${pb.proRataProfitEarned || 0}, Realized ${pb.costFirstRealizedProfit || 0}`],
       ['Summary (Internal)', 'Total Buying Cost', bs.totalBuyingCost || 0, `${bs.dealsWithBuyingPrice || 0} tracked deals`, `${bs.missingBuyingPriceCount || 0} missing`],
-      ['Summary (Internal)', 'True Expected Profit', bs.totalTrueExpectedProfit || 0, `True ROI +${bs.trueRoiPct || 0}%`, `Margin ${bs.totalRetailMargin || 0} + EMI ${bs.totalEmiChargeOnBuying || 0}`],
+      ['Summary (Internal)', 'Profit at Market Sale Price', bs.totalRetailMargin || 0, `${bs.retailMarginSharePct || 0}% of combined profit`, `${bs.retailMarginOnCostPct || 0}% on buy cost`],
+      ['Summary (Internal)', 'Profit by EMI Charge', bs.totalEmiChargeOnBuying || 0, `${bs.emiChargeSharePct || 0}% of combined profit`, `${bs.emiChargeOnCostPct || 0}% on buy cost`],
+      ['Summary (Internal)', 'Combined Total Profit', bs.totalTrueExpectedProfit || 0, `True ROI ${bs.trueRoiPct || 0}%`, `Net margin ${bs.netMarginOnSalePct || 0}% on total sale`],
+      ['Summary (Internal)', 'True Profit Progress', bs.proRataTrueProfitEarned || 0, `${bs.proRataTrueEarnedPct || 0}% pro-rata earned`, `Realized above buy cost ${bs.perDealRealizedTrueProfit || 0}`],
       [],
-      ['Customer', 'Phone', 'Item', 'Overdue Days', 'Remaining Due']
+      ['Customer', 'Phone', 'Item', 'Overdue Days', 'Remaining Due', 'Buy Price (Internal)', 'Market Profit', 'EMI Profit', 'Combined Profit', 'True ROI %']
     ]
+    const trueById = Object.create(null)
+    ;(bs.trueDealProfits || []).forEach((d) => {
+      trueById[d.customerId] = d
+    })
     ledgers.value.forEach((l) => {
+      const td = trueById[l.customer.id]
       rows.push([
         l.customer.name,
         l.customer.phone || '',
         l.customer.product || '',
         l.overdueDays || 0,
-        l.remainingDue || 0
+        l.remainingDue || 0,
+        td ? td.buyingPrice : '',
+        td && td.retailMargin !== null ? td.retailMargin : '',
+        td && td.emiChargeProfit !== null ? td.emiChargeProfit : '',
+        td ? td.trueExpectedProfit : '',
+        td ? `${td.trueRoiPct}%` : ''
       ])
     })
     const csv = rows.map((r) => r.map(csvCell).join(',')).join('\r\n')

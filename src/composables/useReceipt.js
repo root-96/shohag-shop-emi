@@ -1,5 +1,6 @@
 import { computed, reactive, ref } from 'vue'
 import { copyTextToClipboard, triggerBlobDownload } from '../utils/browser.js'
+import { DEFAULT_SHOP_NAME } from '../utils/constants.js'
 import { normalizeBdPhone } from '../utils/format.js'
 import {
   buildReceiptFilename,
@@ -139,7 +140,7 @@ export function createReceiptStore({
       const title =
         mode === 'payment' ? s.receiptTitle : mode === 'passbook' ? s.passbookTitle : s.statementTitle
       const customer = receiptLedger.value.customer
-      const caption = `${settings.shopName || 'Shohag Shop'} — ${title} (${customer.name})`
+      const caption = `${settings.shopName || DEFAULT_SHOP_NAME} — ${title} (${customer.name})`
       const canvas = await renderReceiptToCanvas({
         shopName: settings.shopName,
         customer,

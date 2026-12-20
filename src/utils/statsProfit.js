@@ -72,7 +72,69 @@ export function buildProfitAndInvestmentSummaries({
   const realizedTrueProfit = Math.max(0, acc.buyingTrackedReturned - acc.totalBuyingCost)
   const trueRoiPct = acc.netCapitalOutlaid > 0 ? Number(((acc.totalTrueExpectedProfit / acc.netCapitalOutlaid) * 100).toFixed(1)) : 0
   const marginOnBuyingCostPct = acc.totalBuyingCost > 0 ? Number(((acc.totalTrueExpectedProfit / acc.totalBuyingCost) * 100).toFixed(1)) : 0
+  const retailMarginOnCostPct = acc.totalBuyingCost > 0 ? Number(((acc.totalRetailMargin / acc.totalBuyingCost) * 100).toFixed(1)) : 0
+  const emiChargeOnCostPct = acc.totalBuyingCost > 0 ? Number(((acc.totalEmiChargeOnBuying / acc.totalBuyingCost) * 100).toFixed(1)) : 0
+  const netMarginOnSalePct = acc.buyingTrackedExpectedReturn > 0 ? Number(((acc.totalTrueExpectedProfit / acc.buyingTrackedExpectedReturn) * 100).toFixed(1)) : 0
   const buyingCostRecoveredPct = acc.totalBuyingCost > 0 ? Math.min(100, Math.round((acc.buyingTrackedReturned / acc.totalBuyingCost) * 100)) : 0
+
+  const splitDenom = Math.max(0, acc.totalRetailMargin) + Math.max(0, acc.totalEmiChargeOnBuying) + Math.max(0, acc.totalUnattributedTrueProfit)
+  const retailMarginSharePct = splitDenom > 0 ? Math.round((Math.max(0, acc.totalRetailMargin) / splitDenom) * 100) : 0
+  const emiChargeSharePct = splitDenom > 0 ? Math.round((Math.max(0, acc.totalEmiChargeOnBuying) / splitDenom) * 100) : 0
+  const unattributedSharePct =
+    splitDenom > 0 && acc.totalUnattributedTrueProfit > 0
+      ? Math.max(0, 100 - retailMarginSharePct - emiChargeSharePct)
+      : 0
+
+  const trueProfitMixSegments = []
+  if (acc.totalRetailMargin > 0) {
+    trueProfitMixSegments.push({
+      key: 'market_margin',
+      label: 'Market sale profit',
+      amount: acc.totalRetailMargin,
+      pct: retailMarginSharePct,
+      widthPct: splitDenom > 0 ? Number(((acc.totalRetailMargin / splitDenom) * 100).toFixed(2)) : 0,
+      color: '#0284C7'
+    })
+  }
+  if (acc.totalEmiChargeOnBuying > 0) {
+    trueProfitMixSegments.push({
+      key: 'emi_charge',
+      label: 'EMI charge profit',
+      amount: acc.totalEmiChargeOnBuying,
+      pct: emiChargeSharePct,
+      widthPct: splitDenom > 0 ? Number(((acc.totalEmiChargeOnBuying / splitDenom) * 100).toFixed(2)) : 0,
+      color: '#16A34A'
+    })
+  }
+  if (acc.totalUnattributedTrueProfit > 0) {
+    trueProfitMixSegments.push({
+      key: 'unattributed',
+      label: 'Other (no market price)',
+      amount: acc.totalUnattributedTrueProfit,
+      pct: unattributedSharePct,
+      widthPct: splitDenom > 0 ? Number(((acc.totalUnattributedTrueProfit / splitDenom) * 100).toFixed(2)) : 0,
+      color: '#94A3B8'
+    })
+  }
+
+  const pendingTrueProfit = Math.max(0, acc.totalTrueExpectedProfit - acc.proRataTrueProfitEarned)
+  const proRataTrueEarnedPct =
+    acc.totalTrueExpectedProfit > 0
+      ? Math.min(100, Math.round((Math.max(0, acc.proRataTrueProfitEarned) / acc.totalTrueExpectedProfit) * 100))
+      : 0
+  const bpCount = acc.dealsWithBuyingPrice
+  const bothCount = acc.dealsWithBothBuyAndMarket
+  const avgBuyingCost = bpCount > 0 ? Math.round(acc.totalBuyingCost / bpCount) : 0
+  const avgMarketProfit = bothCount > 0 ? Math.round(acc.totalRetailMargin / bothCount) : 0
+  const avgEmiProfit = bothCount > 0 ? Math.round(acc.totalEmiChargeOnBuying / bothCount) : 0
+  const avgCombinedProfit = bpCount > 0 ? Math.round(acc.totalTrueExpectedProfit / bpCount) : 0
+  const trueDealProfits = (acc.trueDealProfits || [])
+    .slice()
+    .sort((a, b) => {
+      if (b.trueExpectedProfit !== a.trueExpectedProfit) return b.trueExpectedProfit - a.trueExpectedProfit
+      return b.buyingPrice - a.buyingPrice
+    })
+
   const projectedTrueBreakEven = buildBreakEven(
     acc.dealsWithBuyingPrice > 0,
     unrecoveredBuyingCost,
@@ -83,6 +145,7 @@ export function buildProfitAndInvestmentSummaries({
 
   const buyingSummary = {
     dealsWithBuyingPrice: acc.dealsWithBuyingPrice,
+    dealsWithBothBuyAndMarket: bothCount,
     missingBuyingPriceCount: acc.missingBuyingPriceCustomers.length,
     missingBuyingPriceCustomers: acc.missingBuyingPriceCustomers,
     totalBuyingCost: acc.totalBuyingCost,
@@ -98,10 +161,29 @@ export function buildProfitAndInvestmentSummaries({
     trueProfitableDealsCount: acc.trueProfitableDealsCount,
     totalRetailMargin: acc.totalRetailMargin,
     totalEmiChargeOnBuying: acc.totalEmiChargeOnBuying,
+    totalUnattributedTrueProfit: acc.totalUnattributedTrueProfit,
     totalTrueExpectedProfit: acc.totalTrueExpectedProfit,
+    retailMarginSharePct,
+    emiChargeSharePct,
+    unattributedSharePct,
+    retailMarginOnCostPct,
+    emiChargeOnCostPct,
+    combinedMarkupOnCostPct: marginOnBuyingCostPct,
+    netMarginOnSalePct,
     trueRoiPct,
     marginOnBuyingCostPct,
     buyingCostRecoveredPct,
+    proRataTrueProfitEarned: acc.proRataTrueProfitEarned,
+    proRataTrueEarnedPct,
+    pendingTrueProfit,
+    overdueTrueProfitAtRisk: acc.overdueTrueProfitAtRisk,
+    lossDealsCount: acc.lossDealsCount,
+    avgBuyingCost,
+    avgMarketProfit,
+    avgEmiProfit,
+    avgCombinedProfit,
+    trueProfitMixSegments,
+    trueDealProfits,
     projectedTrueBreakEven
   }
 

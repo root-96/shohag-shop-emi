@@ -9,7 +9,7 @@ const store = useAppStore()
     <div class="ledger-card p-4 w-100" style="max-width: 360px;">
       <div class="text-center mb-3">
         <span class="pin-badge mb-2" aria-hidden="true"><i class="bi bi-lock-fill fs-4"></i></span>
-        <h1 class="h5 fw-bold mb-1">{{ store.settings.shopName || 'Shohag Shop' }}</h1>
+        <h1 class="h5 fw-bold mb-1">{{ store.settings.shopName || store.DEFAULT_SHOP_NAME }}</h1>
         <p id="pinLoginHint" class="small mb-0" style="color: var(--ink-muted);">Enter PIN to unlock</p>
       </div>
 
