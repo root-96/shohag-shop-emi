@@ -57,6 +57,10 @@ describe('Stats date ranges & business metrics', () => {
     ).toBe(stats.buyingSummary.totalTrueExpectedProfit)
     expect(stats.buyingSummary.retailMarginSharePct + stats.buyingSummary.emiChargeSharePct).toBe(100)
     expect(stats.buyingSummary.trueDealProfits).toHaveLength(4)
+    const saleDates = stats.buyingSummary.trueDealProfits.map((d) => d.saleDate)
+    expect(saleDates).toEqual([...saleDates].sort((a, b) => (a > b ? -1 : a < b ? 1 : 0)))
+    const marketDates = stats.profitBreakdown.dealProfits.map((d) => d.saleDate)
+    expect(marketDates).toEqual([...marketDates].sort((a, b) => (a > b ? -1 : a < b ? 1 : 0)))
     expect(stats.buyingSummary.trueProfitMixSegments.map((seg) => seg.key)).toEqual(['market_margin', 'emi_charge'])
     expect(stats.buyingSummary.proRataTrueProfitEarned).toBeGreaterThan(0)
     expect(stats.buyingSummary.pendingTrueProfit).toBe(
@@ -85,7 +89,12 @@ describe('Stats date ranges & business metrics', () => {
     // Period profit responds to bounded date ranges
     const monthStats = computeBusinessStats(ledgers, seed.payments, '2026-12-17', { preset: 'this_month' })
     expect(stats.periodSummary.bookedCombinedProfit).toBe(stats.buyingSummary.totalTrueExpectedProfit)
+    expect(stats.periodSummary.bookedSellValue - stats.periodSummary.bookedBuyingCost).toBe(
+      stats.periodSummary.bookedCombinedProfit
+    )
     expect(monthStats.periodSummary.bookedCombinedProfit).toBe(0)
+    expect(monthStats.periodSummary.bookedBuyingCost).toBe(0)
+    expect(monthStats.periodSummary.bookedSellValue).toBe(0)
     expect(monthStats.periodSummary.collectedTrueProfit).toBeLessThan(stats.periodSummary.collectedTrueProfit)
     expect(monthStats.periodSummary.collectedTrueProfit).toBeGreaterThan(0)
   })

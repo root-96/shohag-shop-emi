@@ -1,6 +1,6 @@
 export const DEFAULT_SHOP_NAME = 'বিসমিল্লাহ টেলিকম'
-export const APP_VERSION = 'v2.3.0'
-export const APP_RELEASE_DATE = '20/12/2026'
+export const APP_VERSION = 'v2.4.0'
+export const APP_RELEASE_DATE = '22/12/2026'
 export const DEFAULT_SHEET_URL =
   'https://script.google.com/macros/s/AKfycbxaKWKI9L3ZMWthUbEU9442ZjP3uO9zZVFnWTBF93QZ37Y7587YEUFvw95UXDVYU-cSpQ/exec'
 

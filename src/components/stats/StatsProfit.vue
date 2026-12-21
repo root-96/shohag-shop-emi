@@ -4,7 +4,14 @@ import Chart from 'chart.js/auto'
 import { useAppStore } from '../../composables/useAppStore.js'
 import { destroyChart, useChartLifecycle } from '../../composables/useChart.js'
 import { getChartCommon } from '../../utils/chartHelpers.js'
-import { formatCompactTaka, formatTaka } from '../../utils/format.js'
+import {
+  buildDualProfitChartConfig,
+  buildInvestmentChartConfig,
+  buildProfitSplitChartConfig,
+  buildProRataTrendChartConfig,
+  buildSalesTrendChartConfig
+} from '../../utils/statsCharts.js'
+import { inDateRange } from '../../utils/statsHelpers.js'
 
 const store = useAppStore()
 const investmentChartRef = ref(null)
@@ -15,7 +22,40 @@ const salesTrendChartRef = ref(null)
 
 const showAdvancedBuying = ref(false)
 const showEmiProgress = ref(false)
+const dealRangeScope = ref('all')
 const hasBuyingPrice = computed(() => store.businessStats.value.buyingSummary.dealsWithBuyingPrice > 0)
+const activeDateRange = computed(() => store.businessStats.value.dateRange)
+const isDealRangeActive = computed(() => activeDateRange.value.isBounded && dealRangeScope.value === 'range')
+
+const scopedTrueDealProfits = computed(() => {
+  const all = store.businessStats.value.buyingSummary.trueDealProfits
+  if (!activeDateRange.value.isBounded) return all
+  return all.filter((d) => inDateRange(d.saleDate, activeDateRange.value.from, activeDateRange.value.to))
+})
+
+const displayedTrueDealProfits = computed(() =>
+  isDealRangeActive.value ? scopedTrueDealProfits.value : store.businessStats.value.buyingSummary.trueDealProfits
+)
+
+const scopedTrueTotals = computed(() => {
+  const rows = displayedTrueDealProfits.value
+  return {
+    buyingCost: rows.reduce((sum, d) => sum + (Number(d.buyingPrice) || 0), 0),
+    marketProfit: rows.reduce((sum, d) => sum + (d.retailMargin !== null ? Number(d.retailMargin) || 0 : 0), 0),
+    emiProfit: rows.reduce((sum, d) => sum + (d.emiChargeProfit !== null ? Number(d.emiChargeProfit) || 0 : 0), 0),
+    combinedProfit: rows.reduce((sum, d) => sum + (Number(d.trueExpectedProfit) || 0), 0)
+  }
+})
+
+const scopedMarketDealProfits = computed(() => {
+  const all = store.businessStats.value.profitBreakdown.dealProfits
+  if (!activeDateRange.value.isBounded) return all
+  return all.filter((d) => inDateRange(d.saleDate, activeDateRange.value.from, activeDateRange.value.to))
+})
+
+const displayedMarketDealProfits = computed(() =>
+  isDealRangeActive.value ? scopedMarketDealProfits.value : store.businessStats.value.profitBreakdown.dealProfits
+)
 
 let investmentChart = null
 let profitSplitChart = null
@@ -61,7 +101,6 @@ function renderProfitCharts(animate = true) {
   }
 
   const cfg = getChartCommon(store.resolvedTheme.value === 'dark', animate)
-  const { palette, commonFont, commonTooltip, animDuration } = cfg
   const inv = stats.investmentSummary
   const bs = stats.buyingSummary
   const pb = stats.profitBreakdown
@@ -70,96 +109,7 @@ function renderProfitCharts(animate = true) {
   const salesTl = stats.salesProfitTimeline || []
   if (bs?.dealsWithBuyingPrice > 0 && salesTl.length > 0 && salesTrendChartRef.value?.isConnected) {
     salesTrendChart = destroyChart(salesTrendChart)
-    salesTrendChart = new Chart(salesTrendChartRef.value, {
-      type: 'bar',
-      data: {
-        labels: salesTl.map((m) => m.shortWithYear),
-        datasets: [
-          {
-            label: 'Market Sale Profit',
-            data: salesTl.map((m) => m.marketProfit || 0),
-            backgroundColor: palette.accent,
-            borderRadius: 4,
-            stack: 'profit',
-            yAxisID: 'y',
-            order: 2
-          },
-          {
-            label: 'EMI Charge Profit',
-            data: salesTl.map((m) => m.emiProfit || 0),
-            backgroundColor: palette.profit,
-            borderRadius: 4,
-            stack: 'profit',
-            yAxisID: 'y',
-            order: 2
-          },
-          {
-            type: 'line',
-            label: 'Buying Cost',
-            data: salesTl.map((m) => m.buyingCost || 0),
-            borderColor: palette.warn,
-            backgroundColor: palette.warn,
-            borderWidth: 2.25,
-            pointRadius: 3.5,
-            pointHoverRadius: 5,
-            tension: 0.3,
-            fill: false,
-            yAxisID: 'y1',
-            order: 1
-          }
-        ]
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        animation: { duration: animDuration },
-        plugins: {
-          legend: {
-            position: 'bottom',
-            labels: { color: palette.inkMuted, boxWidth: 10, boxHeight: 10, padding: 10, font: commonFont }
-          },
-          tooltip: {
-            ...commonTooltip,
-            mode: 'index',
-            intersect: false,
-            callbacks: {
-              title(items) {
-                const idx = items?.[0] ? items[0].dataIndex : -1
-                const row = idx >= 0 ? salesTl[idx] : null
-                return row ? `${row.fullLabel}${row.isCurrentMonth ? ' (Current)' : ''}` : ''
-              },
-              label(ctx) { return ` ${ctx.dataset.label}: ৳ ${formatTaka(ctx.parsed.y)}` },
-              footer(items) {
-                const idx = items?.[0] ? items[0].dataIndex : -1
-                const row = idx >= 0 ? salesTl[idx] : null
-                if (!row) return ''
-                return [
-                  `Deals sold: ${row.dealsCount} (${row.buyTrackedCount} with buy price)`,
-                  `Combined profit: ৳ ${formatTaka(row.combinedProfit)}`
-                ]
-              }
-            }
-          }
-        },
-        scales: {
-          x: { stacked: true, grid: { display: false }, border: { color: palette.grid }, ticks: { color: palette.inkMuted, font: commonFont } },
-          y: {
-            stacked: true,
-            beginAtZero: true,
-            grid: { color: palette.grid },
-            border: { display: false },
-            ticks: { color: palette.inkMuted, font: commonFont, callback: (v) => `৳ ${formatCompactTaka(v)}` }
-          },
-          y1: {
-            position: 'right',
-            beginAtZero: true,
-            grid: { drawOnChartArea: false },
-            border: { display: false },
-            ticks: { color: palette.warn, font: commonFont, callback: (v) => `৳ ${formatCompactTaka(v)}` }
-          }
-        }
-      }
-    })
+    salesTrendChart = new Chart(salesTrendChartRef.value, buildSalesTrendChartConfig(salesTl, cfg))
   } else {
     salesTrendChart = destroyChart(salesTrendChart)
   }
@@ -167,71 +117,7 @@ function renderProfitCharts(animate = true) {
   const dualDeals = (bs?.trueDealProfits || []).filter((d) => d.marketPrice > 0).slice(0, 8)
   if (showAdvancedBuying.value && dualDeals.length > 0 && dualProfitChartRef.value?.isConnected) {
     dualProfitChart = destroyChart(dualProfitChart)
-    dualProfitChart = new Chart(dualProfitChartRef.value, {
-      type: 'bar',
-      data: {
-        labels: dualDeals.map((d) => d.customerName),
-        datasets: [
-          {
-            label: 'Market Sale Profit',
-            data: dualDeals.map((d) => d.retailMargin || 0),
-            backgroundColor: palette.accent,
-            borderRadius: 4,
-            barThickness: 18
-          },
-          {
-            label: 'EMI Charge Profit',
-            data: dualDeals.map((d) => d.emiChargeProfit || 0),
-            backgroundColor: palette.profit,
-            borderRadius: 4,
-            barThickness: 18
-          }
-        ]
-      },
-      options: {
-        indexAxis: 'y',
-        responsive: true,
-        maintainAspectRatio: false,
-        animation: { duration: animDuration },
-        plugins: {
-          legend: {
-            position: 'bottom',
-            labels: { color: palette.inkMuted, boxWidth: 10, boxHeight: 10, padding: 10, font: commonFont }
-          },
-          tooltip: {
-            ...commonTooltip,
-            mode: 'index',
-            intersect: false,
-            callbacks: {
-              label(ctx) { return ` ${ctx.dataset.label}: ৳ ${formatTaka(ctx.parsed.x)}` },
-              footer(items) {
-                const idx = items?.[0] ? items[0].dataIndex : -1
-                const d = idx >= 0 ? dualDeals[idx] : null
-                if (!d) return ''
-                return [
-                  `Buy Price: ৳ ${formatTaka(d.buyingPrice)} · Sell: ৳ ${formatTaka(d.totalSellPrice)}`,
-                  `Combined Profit: ৳ ${formatTaka(d.trueExpectedProfit)} (ROI ${d.trueRoiPct >= 0 ? '+' : ''}${d.trueRoiPct}%)`
-                ]
-              }
-            }
-          }
-        },
-        scales: {
-          x: {
-            stacked: true,
-            grid: { color: palette.grid },
-            border: { display: false },
-            ticks: { color: palette.inkMuted, font: commonFont, callback: (v) => `৳ ${formatCompactTaka(v)}` }
-          },
-          y: {
-            stacked: true,
-            grid: { display: false },
-            border: { display: false },
-            ticks: { color: palette.ink, font: { family: commonFont.family, size: 11, weight: '600' } }
-          }
-        }
-      }
-    })
+    dualProfitChart = new Chart(dualProfitChartRef.value, buildDualProfitChartConfig(dualDeals, cfg))
   } else {
     dualProfitChart = destroyChart(dualProfitChart)
   }
@@ -239,55 +125,7 @@ function renderProfitCharts(animate = true) {
   const shouldRenderEmiProgress = !bs?.dealsWithBuyingPrice || showEmiProgress.value
   if (shouldRenderEmiProgress && inv?.dealsWithMarketPrice > 0 && investmentChartRef.value?.isConnected) {
     investmentChart = destroyChart(investmentChart)
-    investmentChart = new Chart(investmentChartRef.value, {
-      type: 'bar',
-      data: {
-        labels: ['Cash Value Sold', 'Capital Invested', 'Cash Returned', 'Expected Return', 'Expected Profit'],
-        datasets: [
-          {
-            label: 'Amount (BDT)',
-            data: [
-              inv.totalMarketPrice,
-              inv.totalPrincipalInvested,
-              inv.cashReturnedOnTracked,
-              inv.totalExpectedReturn,
-              inv.expectedProfit
-            ],
-            backgroundColor: [palette.slate, palette.warnBg, palette.profit, palette.accent, palette.teal],
-            borderRadius: 6,
-            barThickness: 20
-          }
-        ]
-      },
-      options: {
-        indexAxis: 'y',
-        responsive: true,
-        maintainAspectRatio: false,
-        animation: { duration: animDuration },
-        plugins: {
-          legend: { display: false },
-          tooltip: {
-            ...commonTooltip,
-            callbacks: {
-              label(ctx) { return ` ৳ ${formatTaka(ctx.parsed.x)}` }
-            }
-          }
-        },
-        scales: {
-          x: {
-            beginAtZero: true,
-            grid: { color: palette.grid },
-            border: { display: false },
-            ticks: { color: palette.inkMuted, font: commonFont, callback: (v) => `৳ ${formatCompactTaka(v)}` }
-          },
-          y: {
-            grid: { display: false },
-            border: { display: false },
-            ticks: { color: palette.ink, font: { family: commonFont.family, size: 11, weight: '600' } }
-          }
-        }
-      }
-    })
+    investmentChart = new Chart(investmentChartRef.value, buildInvestmentChartConfig(inv, cfg))
   } else {
     investmentChart = destroyChart(investmentChart)
   }
@@ -296,138 +134,14 @@ function renderProfitCharts(animate = true) {
     const activeProfitSegs = (pb.profitSegments || []).filter((seg) => seg.amount > 0)
     if (activeProfitSegs.length > 0 && profitSplitChartRef.value?.isConnected) {
       profitSplitChart = destroyChart(profitSplitChart)
-      profitSplitChart = new Chart(profitSplitChartRef.value, {
-        type: 'doughnut',
-        data: {
-          labels: activeProfitSegs.map((seg) => seg.label),
-          datasets: [
-            {
-              data: activeProfitSegs.map((seg) => seg.amount),
-              backgroundColor: activeProfitSegs.map((seg) => seg.color),
-              borderWidth: 2,
-              borderColor: palette.surface,
-              hoverOffset: 5
-            }
-          ]
-        },
-        options: {
-          responsive: true,
-          maintainAspectRatio: false,
-          cutout: '66%',
-          animation: { duration: animDuration },
-          plugins: {
-            legend: { display: false },
-            tooltip: {
-              ...commonTooltip,
-              callbacks: {
-                label(ctx) {
-                  const seg = activeProfitSegs[ctx.dataIndex]
-                  return ` ${seg.label}: ৳ ${formatTaka(seg.amount)} (${seg.pct}%)`
-                }
-              }
-            }
-          }
-        }
-      })
+      profitSplitChart = new Chart(profitSplitChartRef.value, buildProfitSplitChartConfig(activeProfitSegs, cfg))
     } else {
       profitSplitChart = destroyChart(profitSplitChart)
     }
 
     if (proRataTrendChartRef.value?.isConnected) {
       proRataTrendChart = destroyChart(proRataTrendChart)
-      proRataTrendChart = new Chart(proRataTrendChartRef.value, {
-        type: 'bar',
-        data: {
-          labels: mcList.map((m) => m.shortLabel),
-          datasets: [
-            {
-              label: 'Principal Recovered',
-              data: mcList.map((m) => m.principalCollected || 0),
-              backgroundColor: palette.accentSoft,
-              borderColor: palette.accent,
-              borderWidth: 1,
-              borderRadius: 4,
-              stack: 'emi',
-              yAxisID: 'y',
-              order: 2
-            },
-            {
-              label: 'Pro-Rata Profit',
-              data: mcList.map((m) => m.profitCollected || 0),
-              backgroundColor: palette.profit,
-              borderRadius: 4,
-              stack: 'emi',
-              yAxisID: 'y',
-              order: 2
-            },
-            {
-              type: 'line',
-              label: 'Cumulative Profit',
-              data: mcList.map((m) => m.cumulativeProfit || 0),
-              borderColor: palette.teal,
-              backgroundColor: palette.teal,
-              borderWidth: 2.5,
-              pointRadius: 3.5,
-              pointHoverRadius: 5,
-              tension: 0.32,
-              fill: false,
-              yAxisID: 'y1',
-              order: 1
-            }
-          ]
-        },
-        options: {
-          responsive: true,
-          maintainAspectRatio: false,
-          animation: { duration: animDuration },
-          plugins: {
-            legend: {
-              position: 'bottom',
-              labels: { color: palette.inkMuted, boxWidth: 10, boxHeight: 10, padding: 10, font: commonFont }
-            },
-            tooltip: {
-              ...commonTooltip,
-              mode: 'index',
-              intersect: false,
-              callbacks: {
-                title(items) {
-                  const idx = items?.[0] ? items[0].dataIndex : -1
-                  return idx >= 0 && mcList[idx] ? mcList[idx].fullLabel : ''
-                },
-                label(ctx) {
-                  return ` ${ctx.dataset.label}: ৳ ${formatTaka(ctx.parsed.y)}`
-                },
-                footer(items) {
-                  const idx = items?.[0] ? items[0].dataIndex : -1
-                  const row = idx >= 0 ? mcList[idx] : null
-                  if (!row) return ''
-                  const trackedMonth = (row.principalCollected || 0) + (row.profitCollected || 0)
-                  if (trackedMonth <= 0) return ''
-                  const sharePct = Number(((row.profitCollected / trackedMonth) * 100).toFixed(1))
-                  return `Profit share: ${sharePct}% of month's tracked EMI`
-                }
-              }
-            }
-          },
-          scales: {
-            x: { stacked: true, grid: { display: false }, border: { color: palette.grid }, ticks: { color: palette.inkMuted, font: commonFont } },
-            y: {
-              stacked: true,
-              beginAtZero: true,
-              grid: { color: palette.grid },
-              border: { display: false },
-              ticks: { color: palette.inkMuted, font: commonFont, callback: (v) => `৳ ${formatCompactTaka(v)}` }
-            },
-            y1: {
-              position: 'right',
-              beginAtZero: true,
-              grid: { drawOnChartArea: false },
-              border: { display: false },
-              ticks: { color: palette.teal, font: commonFont, callback: (v) => `৳ ${formatCompactTaka(v)}` }
-            }
-          }
-        }
-      })
+      proRataTrendChart = new Chart(proRataTrendChartRef.value, buildProRataTrendChartConfig(mcList, cfg))
     }
   } else {
     profitSplitChart = destroyChart(profitSplitChart)
@@ -607,12 +321,46 @@ useChartLifecycle(
           </div>
         </figure>
 
+        <div
+          v-if="activeDateRange.isBounded && store.businessStats.value.buyingSummary.trueDealProfits.length > 0"
+          class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2"
+        >
+          <div class="d-flex flex-wrap align-items-center gap-2 small">
+            <span class="fw-semibold">Per-deal breakdown</span>
+            <span v-if="isDealRangeActive" class="tabular" style="color: var(--ink-muted);">
+              Buy ৳ {{ store.formatTaka(scopedTrueTotals.buyingCost) }} ·
+              Combined <strong :style="{ color: scopedTrueTotals.combinedProfit >= 0 ? 'var(--profit-ink)' : 'var(--danger-ink)' }">৳ {{ store.formatTaka(scopedTrueTotals.combinedProfit) }}</strong>
+            </span>
+          </div>
+          <div class="chip-row" role="group" aria-label="Scope per-deal table">
+            <button
+              type="button"
+              class="chip-btn"
+              :class="{ 'is-active': dealRangeScope === 'all' }"
+              :aria-pressed="dealRangeScope === 'all' ? 'true' : 'false'"
+              @click="dealRangeScope = 'all'"
+            >
+              All-time ({{ store.businessStats.value.buyingSummary.trueDealProfits.length }})
+            </button>
+            <button
+              type="button"
+              class="chip-btn"
+              :class="{ 'is-active': dealRangeScope === 'range' }"
+              :aria-pressed="dealRangeScope === 'range' ? 'true' : 'false'"
+              @click="dealRangeScope = 'range'"
+            >
+              {{ activeDateRange.label }} ({{ scopedTrueDealProfits.length }})
+            </button>
+          </div>
+        </div>
+
         <div v-if="store.businessStats.value.buyingSummary.trueDealProfits.length > 0" class="table-wrap mobile-cards stats-deal-table-wrap mb-3">
           <table class="table table-sm table-hover align-middle mb-0 small">
             <caption class="visually-hidden">Per-deal buy price, market sale profit, EMI charge profit, and combined total profit</caption>
             <thead>
               <tr>
                 <th scope="col">Customer / Item</th>
+                <th scope="col">Sale Date</th>
                 <th scope="col" class="text-end">Buy Price</th>
                 <th scope="col" class="text-end">Market Profit</th>
                 <th scope="col" class="text-end">EMI Profit</th>
@@ -621,7 +369,7 @@ useChartLifecycle(
               </tr>
             </thead>
             <tbody>
-              <tr v-for="d in store.businessStats.value.buyingSummary.trueDealProfits" :key="'bp_' + d.customerId">
+              <tr v-for="d in displayedTrueDealProfits" :key="'bp_' + d.customerId">
                 <th scope="row" class="fw-semibold">
                   <button
                     type="button"
@@ -637,6 +385,9 @@ useChartLifecycle(
                     <div :style="{ width: d.emiProfitSharePct + '%', backgroundColor: '#16A34A' }"></div>
                   </div>
                 </th>
+                <td data-label="Sale Date" class="tabular text-nowrap" style="color: var(--ink-muted);">
+                  {{ d.saleDate ? store.formatShortDate(d.saleDate) : '—' }}
+                </td>
                 <td data-label="Buy Price" class="text-end tabular">
                   ৳ {{ store.formatTaka(d.buyingPrice) }}
                   <div v-if="d.marketPrice > 0" class="small" style="color: var(--ink-muted);">Mkt ৳ {{ store.formatTaka(d.marketPrice) }}</div>
@@ -666,6 +417,11 @@ useChartLifecycle(
                 <td data-label="True ROI" class="text-end tabular fw-semibold" :style="{ color: d.trueRoiPct >= 0 ? 'var(--profit-ink)' : 'var(--danger-ink)' }">
                   {{ d.trueRoiPct >= 0 ? '+' : '' }}{{ d.trueRoiPct }}%
                   <div class="small fw-normal" style="color: var(--ink-muted);">{{ d.netMarginPct }}% mgn</div>
+                </td>
+              </tr>
+              <tr v-if="displayedTrueDealProfits.length === 0" class="empty-row">
+                <td colspan="7" class="text-center py-3" style="color: var(--ink-muted);">
+                  No tracked deals sold in {{ activeDateRange.label }}.
                 </td>
               </tr>
             </tbody>
@@ -1023,12 +779,24 @@ useChartLifecycle(
           </div>
         </div>
 
+        <div
+          v-if="isDealRangeActive && store.businessStats.value.profitBreakdown.dealProfits.length > 0"
+          class="d-flex flex-wrap align-items-center justify-content-between gap-2 small mb-2"
+        >
+          <span style="color: var(--ink-muted);">
+            Showing {{ displayedMarketDealProfits.length }} of {{ store.businessStats.value.profitBreakdown.dealProfits.length }} deals sold in <strong>{{ activeDateRange.label }}</strong>
+          </span>
+          <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" @click="dealRangeScope = 'all'">
+            Show all
+          </button>
+        </div>
         <div v-if="store.businessStats.value.profitBreakdown.dealProfits.length > 0" class="table-responsive">
           <table class="table table-sm table-hover align-middle mb-0 small">
-            <caption class="visually-hidden">Top deals by expected EMI profit</caption>
+            <caption class="visually-hidden">Recent deals by sale date with expected EMI profit</caption>
             <thead>
               <tr>
                 <th scope="col">Customer / Item</th>
+                <th scope="col">Sale Date</th>
                 <th scope="col" class="text-end">Expected Profit</th>
                 <th scope="col" class="text-end">Pro-Rata Earned</th>
                 <th scope="col">Status</th>
@@ -1036,7 +804,7 @@ useChartLifecycle(
               </tr>
             </thead>
             <tbody>
-              <tr v-for="d in store.businessStats.value.profitBreakdown.dealProfits" :key="d.customerId">
+              <tr v-for="d in displayedMarketDealProfits" :key="d.customerId">
                 <th scope="row" class="fw-semibold">
                   <button
                     type="button"
@@ -1062,6 +830,9 @@ useChartLifecycle(
                     <i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>Missing cost
                   </button>
                 </th>
+                <td class="tabular text-nowrap" style="color: var(--ink-muted);">
+                  {{ d.saleDate ? store.formatShortDate(d.saleDate) : '—' }}
+                </td>
                 <td class="text-end tabular fw-bold">৳ {{ store.formatTaka(d.expectedProfit) }}</td>
                 <td class="text-end tabular">
                   ৳ {{ store.formatTaka(d.proRataEarned) }}
@@ -1073,6 +844,11 @@ useChartLifecycle(
                   </span>
                 </td>
                 <td class="text-end tabular fw-semibold" style="color: var(--accent-text);">+{{ d.roiPct }}%</td>
+              </tr>
+              <tr v-if="displayedMarketDealProfits.length === 0" class="empty-row">
+                <td colspan="6" class="text-center py-3" style="color: var(--ink-muted);">
+                  No deals sold in {{ activeDateRange.label }}.
+                </td>
               </tr>
             </tbody>
           </table>

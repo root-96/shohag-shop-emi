@@ -153,7 +153,7 @@ const themeOptions = [
               </button>
             </div>
             <div class="col-12 col-sm-5 col-md-7 small" style="color: var(--ink-muted);">
-              <code>App_PIN</code> unlocks once per day and is saved in the Sheet's <code>Settings</code> tab.
+              Unlocks the app once per day and is saved in your Google Sheet's Settings tab.
             </div>
           </form>
         </div>

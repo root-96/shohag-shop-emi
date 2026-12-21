@@ -221,6 +221,37 @@ useChartLifecycle(
           </div>
         </div>
       </div>
+
+      <div v-if="store.businessStats.value.buyingSummary.dealsWithBuyingPrice > 0" class="stats-invest-grid tabular mt-2">
+        <div class="stats-period-tile">
+          <div class="stats-kpi-label">Purchase cost / investment <span class="fw-normal">(in range)</span></div>
+          <div class="fs-5 fw-bold">
+            ৳ {{ store.formatTaka(store.businessStats.value.periodSummary.bookedBuyingCost) }}
+          </div>
+          <div class="small" style="color: var(--ink-muted);">
+            <template v-if="store.businessStats.value.periodSummary.bookedTrackedCount > 0">
+              Net outlaid ৳ {{ store.formatTaka(Math.max(0, store.businessStats.value.periodSummary.bookedBuyingCost - store.businessStats.value.periodSummary.bookedDownPayment)) }} (after down) · {{ store.businessStats.value.periodSummary.bookedTrackedCount }}/{{ store.businessStats.value.periodSummary.newSalesCount }} tracked
+            </template>
+            <template v-else>No buy-tracked sales in range</template>
+          </div>
+        </div>
+
+        <div class="stats-period-tile">
+          <div class="stats-kpi-label">Total sale price (incl. EMI) <span class="fw-normal">(in range)</span></div>
+          <div class="fs-5 fw-bold">
+            ৳ {{ store.formatTaka(store.businessStats.value.periodSummary.bookedSellValue) }}
+          </div>
+          <div class="small" style="color: var(--ink-muted);">
+            <template v-if="store.businessStats.value.periodSummary.bookedTrackedCount > 0">
+              Down ৳ {{ store.formatTaka(store.businessStats.value.periodSummary.bookedDownPayment) }} + EMI ৳ {{ store.formatTaka(store.businessStats.value.periodSummary.bookedFinanced) }}<template v-if="store.businessStats.value.periodSummary.newSalesCount > store.businessStats.value.periodSummary.bookedTrackedCount"> · All deals ৳ {{ store.formatTaka(store.businessStats.value.periodSummary.newSalesDown + store.businessStats.value.periodSummary.newSalesFinanced) }}</template>
+            </template>
+            <template v-else-if="store.businessStats.value.periodSummary.newSalesCount > 0">
+              All deals ৳ {{ store.formatTaka(store.businessStats.value.periodSummary.newSalesDown + store.businessStats.value.periodSummary.newSalesFinanced) }} (buy price missing)
+            </template>
+            <template v-else>No sales in range</template>
+          </div>
+        </div>
+      </div>
     </div>
 
     <div class="stats-hero-grid mb-3">
@@ -358,6 +389,7 @@ useChartLifecycle(
           <h2 class="h6 fw-bold mb-0">
             <i class="bi bi-bag-check me-2" aria-hidden="true"></i>True Profit Summary (Buy Price)
           </h2>
+          <span class="badge badge-subtle border" style="color: var(--ink-muted);">All-time</span>
           <span class="badge badge-subtle border" style="color: var(--ink-muted);">
             <i class="bi bi-eye-slash me-1" aria-hidden="true"></i>Internal only
           </span>
@@ -372,6 +404,27 @@ useChartLifecycle(
         >
           Full analysis <i class="bi bi-arrow-right ms-1" aria-hidden="true"></i>
         </button>
+      </div>
+
+      <div class="stats-invest-grid tabular mb-2">
+        <div class="stats-invest-tile">
+          <div class="stats-kpi-label">Total purchase cost / investment</div>
+          <div class="fs-5 fw-bold">
+            ৳ {{ store.formatTaka(store.businessStats.value.buyingSummary.totalBuyingCost) }}
+          </div>
+          <div class="small" style="color: var(--ink-muted);">
+            Net outlaid ৳ {{ store.formatTaka(store.businessStats.value.buyingSummary.netCapitalOutlaid) }} (after down) · {{ store.businessStats.value.buyingSummary.dealsWithBuyingPrice }}/{{ store.businessStats.value.totalCustomers }} tracked
+          </div>
+        </div>
+        <div class="stats-invest-tile">
+          <div class="stats-kpi-label">Total sale price (incl. EMI)</div>
+          <div class="fs-5 fw-bold">
+            ৳ {{ store.formatTaka(store.businessStats.value.buyingSummary.buyingTrackedExpectedReturn) }}
+          </div>
+          <div class="small" style="color: var(--ink-muted);">
+            Down ৳ {{ store.formatTaka(store.businessStats.value.buyingSummary.buyingTrackedDownPayment) }} + EMI ৳ {{ store.formatTaka(store.businessStats.value.buyingSummary.buyingTrackedFinanced) }}<template v-if="store.businessStats.value.buyingSummary.missingBuyingPriceCount > 0"> · All deals ৳ {{ store.formatTaka(store.businessStats.value.totalBookValue) }}</template>
+          </div>
+        </div>
       </div>
 
       <div class="stats-three-grid tabular mb-2">
@@ -399,7 +452,7 @@ useChartLifecycle(
             ৳ {{ store.formatTaka(store.businessStats.value.buyingSummary.totalTrueExpectedProfit) }}
           </div>
           <div class="small" style="color: var(--ink-muted);">
-            Buy ৳ {{ store.formatTaka(store.businessStats.value.buyingSummary.totalBuyingCost) }} · {{ store.businessStats.value.buyingSummary.dealsWithBuyingPrice }}/{{ store.businessStats.value.totalCustomers }} tracked
+            {{ store.businessStats.value.buyingSummary.netMarginOnSalePct }}% net margin · +{{ store.businessStats.value.buyingSummary.combinedMarkupOnCostPct }}% on buy
           </div>
         </div>
       </div>

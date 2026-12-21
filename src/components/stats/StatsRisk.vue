@@ -177,6 +177,7 @@ useChartLifecycle(
           <thead>
             <tr>
               <th scope="col">Customer / Item</th>
+              <th scope="col">Due Date</th>
               <th scope="col">Severity</th>
               <th scope="col" class="text-end">Due Now</th>
               <th scope="col" class="text-end">Total Remaining</th>
@@ -193,7 +194,21 @@ useChartLifecycle(
                 <div class="small fw-normal" style="color: var(--ink-muted);">
                   {{ rc.product }}<template v-if="rc.overdueDays > 0"> · {{ rc.overdueDays }}d late ({{ rc.overdueInstallments }} EMI)</template>
                 </div>
+                <div v-if="rc.saleDate" class="small fw-normal tabular" style="color: var(--ink-muted);">
+                  Sale {{ store.formatShortDate(rc.saleDate) }}
+                </div>
               </th>
+              <td
+                class="tabular text-nowrap"
+                :style="{ color: rc.oldestOverdueDate ? 'var(--danger-ink)' : 'var(--warn-ink)' }"
+              >
+                <template v-if="rc.oldestOverdueDate">
+                  <div class="small" style="color: var(--ink-muted);">Since</div>
+                  {{ store.formatShortDate(rc.oldestOverdueDate) }}
+                </template>
+                <template v-else-if="rc.nextDueDate">{{ store.formatShortDate(rc.nextDueDate) }}</template>
+                <template v-else>—</template>
+              </td>
               <td>
                 <span class="status-pill" :class="rc.riskLevel === 'high' ? 'status-overdue' : rc.riskLevel === 'medium' ? 'status-soon' : 'status-upcoming'">
                   {{ rc.riskLevel === 'high' ? 'High (' + rc.overdueDays + 'd)' : rc.riskLevel === 'medium' ? 'Medium (' + rc.overdueDays + 'd)' : 'Due today' }}
@@ -262,7 +277,12 @@ useChartLifecycle(
                   {{ item.customer.name }}
                 </button>
               </th>
-              <td>{{ item.customer.product }}</td>
+              <td>
+                <div>{{ item.customer.product }}</div>
+                <div v-if="item.customer.saleDate" class="small tabular" style="color: var(--ink-muted);">
+                  Sale {{ store.formatShortDate(item.customer.saleDate) }}
+                </div>
+              </td>
               <td
                 class="tabular"
                 :style="{ color: item.nextDue?.isOverdue ? 'var(--danger-ink)' : item.nextDue?.isDueToday ? 'var(--warn-ink)' : 'var(--ink-muted)' }"

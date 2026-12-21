@@ -55,16 +55,33 @@ export function useAppStore() {
     }
   })
 
+  const runLiveMutation = async (payload, commitLocal, errorPrefix = 'Could not save to Google Sheet') => {
+    if (auth.appMode.value === 'live' || !IS_LOCAL_HOST) {
+      if (auth.saving.value) return false
+      auth.saving.value = true
+      try {
+        await auth.callAppsScript(payload)
+        commitLocal()
+        return true
+      } catch (err) {
+        ui.showToast(`${errorPrefix}: ${err?.message || err}`, 'error')
+        return false
+      } finally {
+        auth.saving.value = false
+      }
+    }
+    commitLocal()
+    return true
+  }
+
   const customers = createCustomersStore({
     today,
-    appMode: auth.appMode,
     activeCustomers: auth.activeCustomers,
     activePayments: auth.activePayments,
-    saving: auth.saving,
     dialogRefs: ui.dialogRefs,
     resetDialogScroll: ui.resetDialogScroll,
     closeDialog: ui.closeDialog,
-    callAppsScript: auth.callAppsScript,
+    runLiveMutation,
     showToast: ui.showToast
   })
 
@@ -81,6 +98,7 @@ export function useAppStore() {
     inputRefs: ui.inputRefs,
     resetDialogScroll: ui.resetDialogScroll,
     closeDialog: ui.closeDialog,
+    runLiveMutation,
     callAppsScript: auth.callAppsScript,
     showToast: ui.showToast
   })
@@ -99,6 +117,7 @@ export function useAppStore() {
   const payments = createPaymentsStore({
     today,
     appMode: auth.appMode,
+    settings: auth.settings,
     activePayments: auth.activePayments,
     customerById: customers.customerById,
     ledgers: customers.ledgers,
@@ -107,6 +126,7 @@ export function useAppStore() {
     inputRefs: ui.inputRefs,
     resetDialogScroll: ui.resetDialogScroll,
     closeDialog: ui.closeDialog,
+    runLiveMutation,
     callAppsScript: auth.callAppsScript,
     showToast: ui.showToast,
     openReceiptDialog: receipt.openReceiptDialog

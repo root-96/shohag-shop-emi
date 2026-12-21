@@ -18,7 +18,7 @@ export function createCustomerFormStore({
   inputRefs,
   resetDialogScroll,
   closeDialog,
-  callAppsScript,
+  runLiveMutation,
   showToast
 }) {
   const customerForm = reactive({
@@ -497,20 +497,7 @@ export function createCustomerFormStore({
       }
     }
 
-    if (appMode.value === 'live' || !IS_LOCAL_HOST) {
-      if (saving.value) return
-      saving.value = true
-      try {
-        await callAppsScript({ action: 'upsertCustomer', customer: record })
-        commitLocal()
-      } catch (err) {
-        showToast(`Could not save to Google Sheet: ${err?.message || err}`, 'error')
-      } finally {
-        saving.value = false
-      }
-      return
-    }
-    commitLocal()
+    await runLiveMutation({ action: 'upsertCustomer', customer: record }, commitLocal, 'Could not save to Google Sheet')
   }
 
   function checkUrlHashImport() {

@@ -1,5 +1,5 @@
 import { computed, ref } from 'vue'
-import { copyTextToClipboard, triggerBlobDownload } from '../utils/browser.js'
+import { buildCsvBlob, copyTextToClipboard, triggerBlobDownload } from '../utils/browser.js'
 import { DEFAULT_SHOP_NAME } from '../utils/constants.js'
 import { addDaysIso, formatShortDate } from '../utils/date.js'
 import { formatTaka } from '../utils/format.js'
@@ -103,12 +103,59 @@ export function createStatsStore({
     showToast('Stats summary copied', 'success')
   }
 
-  function exportStatsCsv() {
-    const csvCell = (v) => {
-      let s = String(v ?? '')
-      if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`
-      return `"${s.replace(/"/g, '""')}"`
+  const dailyClosingSummary = computed(() => {
+    const todayStr = today.value
+    const tomorrowIso = addDaysIso(todayStr, 1)
+    let paymentsTodayCount = 0
+    for (let i = 0; i < activePayments.value.length; i++) {
+      if (activePayments.value[i].paymentDate === todayStr) paymentsTodayCount++
     }
+    let dueTomorrowCount = 0
+    let dueTomorrowTotal = 0
+    for (let i = 0; i < ledgers.value.length; i++) {
+      const sched = ledgers.value[i].schedule || []
+      let hit = 0
+      for (let j = 0; j < sched.length; j++) {
+        if (sched[j].due > 0 && sched[j].dueDate === tomorrowIso) hit += sched[j].due
+      }
+      if (hit > 0) {
+        dueTomorrowCount++
+        dueTomorrowTotal += hit
+      }
+    }
+    const collectedToday = metrics.value.collectedToday || 0
+    const overdueCount = metrics.value.overdueCount || 0
+    const overdueTotal = metrics.value.overdueTotal || 0
+    const shopName = (settings.shopName || DEFAULT_SHOP_NAME).trim()
+    const text = [
+      `*${shopName}* — Daily Closing (${formatShortDate(todayStr)})`,
+      `Collected today: ৳ ${formatTaka(collectedToday)} (${paymentsTodayCount} ${paymentsTodayCount === 1 ? 'payment' : 'payments'})`,
+      `Overdue: ${overdueCount} ${overdueCount === 1 ? 'account' : 'accounts'} · ৳ ${formatTaka(overdueTotal)}`,
+      `Due tomorrow (${formatShortDate(tomorrowIso)}): ${dueTomorrowCount} ${dueTomorrowCount === 1 ? 'account' : 'accounts'} · ৳ ${formatTaka(dueTomorrowTotal)}`
+    ].join('\n')
+    return {
+      todayIso: todayStr,
+      tomorrowIso,
+      collectedToday,
+      paymentsTodayCount,
+      overdueCount,
+      overdueTotal,
+      dueTomorrowCount,
+      dueTomorrowTotal,
+      text
+    }
+  })
+
+  const dailyClosingWhatsAppUrl = computed(
+    () => `https://wa.me/?text=${encodeURIComponent(dailyClosingSummary.value.text)}`
+  )
+
+  async function copyDailyClosingSummary() {
+    await copyTextToClipboard(dailyClosingSummary.value.text)
+    showToast('Daily closing summary copied', 'success')
+  }
+
+  function exportStatsCsv() {
     const s = businessStats.value
     const inv = s.investmentSummary || {}
     const bs = s.buyingSummary || {}
@@ -153,8 +200,7 @@ export function createStatsStore({
         td ? `${td.trueRoiPct}%` : ''
       ])
     })
-    const csv = rows.map((r) => r.map(csvCell).join(',')).join('\r\n')
-    const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8;' })
+    const blob = buildCsvBlob(rows)
     triggerBlobDownload(blob, `shohag-stats-${today.value}.csv`, 1000)
     showToast('Stats CSV exported', 'success')
   }
@@ -165,6 +211,9 @@ export function createStatsStore({
     statsCustomTo,
     statsSubTab,
     businessStats,
+    dailyClosingSummary,
+    dailyClosingWhatsAppUrl,
+    copyDailyClosingSummary,
     selectStatsPreset,
     onStatsCustomDateInput,
     resetStatsDateRange,

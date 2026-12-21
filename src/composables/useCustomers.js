@@ -1,5 +1,4 @@
 import { computed, ref } from 'vue'
-import { IS_LOCAL_HOST } from '../utils/constants.js'
 import {
   computeCustomerLedger,
   computeDashboardMetrics,
@@ -8,14 +7,12 @@ import {
 
 export function createCustomersStore({
   today,
-  appMode,
   activeCustomers,
   activePayments,
-  saving,
   dialogRefs,
   resetDialogScroll,
   closeDialog,
-  callAppsScript,
+  runLiveMutation,
   showToast
 }) {
   const searchQuery = ref('')
@@ -157,28 +154,14 @@ export function createCustomersStore({
   })
 
   async function deleteCustomer(customerId) {
-    if (appMode.value === 'live' || !IS_LOCAL_HOST) {
-      if (saving.value) return
-      saving.value = true
-      try {
-        await callAppsScript({ action: 'deleteCustomer', customerId })
-        confirmDeleteCustomerId.value = null
-        activeCustomers.value = activeCustomers.value.filter((c) => c.id !== customerId)
-        activePayments.value = activePayments.value.filter((p) => p.customerId !== customerId)
-        closeDialog('detail')
-        showToast('Customer deleted', 'info')
-      } catch (err) {
-        showToast(`Could not delete customer from Google Sheet: ${err?.message || err}`, 'error')
-      } finally {
-        saving.value = false
-      }
-      return
+    const commitDelete = () => {
+      confirmDeleteCustomerId.value = null
+      activeCustomers.value = activeCustomers.value.filter((c) => c.id !== customerId)
+      activePayments.value = activePayments.value.filter((p) => p.customerId !== customerId)
+      closeDialog('detail')
+      showToast('Customer deleted', 'info')
     }
-    confirmDeleteCustomerId.value = null
-    activeCustomers.value = activeCustomers.value.filter((c) => c.id !== customerId)
-    activePayments.value = activePayments.value.filter((p) => p.customerId !== customerId)
-    closeDialog('detail')
-    showToast('Customer deleted', 'info')
+    await runLiveMutation({ action: 'deleteCustomer', customerId }, commitDelete, 'Could not delete customer from Google Sheet')
   }
 
   function openDetailDialog(customerId, onOpen) {

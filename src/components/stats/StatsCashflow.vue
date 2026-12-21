@@ -3,8 +3,12 @@ import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } 
 import Chart from 'chart.js/auto'
 import { useAppStore } from '../../composables/useAppStore.js'
 import { destroyChart } from '../../composables/useChart.js'
-import { getChartCommon, makeAvgLinePlugin, makeBarValueLabelPlugin } from '../../utils/chartHelpers.js'
-import { formatCompactTaka, formatTaka } from '../../utils/format.js'
+import { getChartCommon } from '../../utils/chartHelpers.js'
+import {
+  buildCapitalChartConfig,
+  buildCollectionsChartConfig,
+  buildForecastChartConfig
+} from '../../utils/statsCharts.js'
 
 const store = useAppStore()
 const collectionsChartRef = ref(null)
@@ -235,7 +239,7 @@ function renderCollectionsChart(animate = true) {
     }
   }
   const cfg = getChartCommon(store.resolvedTheme.value === 'dark', animate)
-  const { palette, commonFont, commonTooltip, animDuration } = cfg
+  const { palette } = cfg
   const colTl = stats.collectionsTimeline || []
   const selColYm = selectedCollectionMonth.value?.ym || ''
   const targetType = colChartStyle.value === 'line' ? 'line' : 'bar'
@@ -258,112 +262,23 @@ function renderCollectionsChart(animate = true) {
   if (!collectionsChartRef.value?.isConnected) return
   collectionsChart = destroyChart(collectionsChart)
 
-  const colPlugins = [makeAvgLinePlugin(palette, stats.avgMonthlyCollectionNonZero, 'Avg')]
-  if (colChartStyle.value === 'bar') colPlugins.push(makeBarValueLabelPlugin(palette))
-
-  collectionsChart = new Chart(collectionsChartRef.value, {
-    type: targetType,
-    plugins: colPlugins,
-    data: {
-      labels: colTl.map((m) => m.shortWithYear),
-      datasets:
-        colChartStyle.value === 'line'
-          ? [
-              {
-                label: 'Total Collected',
-                data: colTl.map((m) => m.amount),
-                borderColor: palette.profit,
-                backgroundColor: palette.profitSoft,
-                borderWidth: 2.5,
-                fill: true,
-                tension: 0.32,
-                pointRadius: colTl.map((m) => (m.ym === selColYm ? 5 : m.amount > 0 ? 3 : 1.5)),
-                pointHoverRadius: 6,
-                pointBackgroundColor: colTl.map((m) => (m.ym === selColYm ? palette.accent : palette.profit))
-              }
-            ]
-          : [
-              {
-                label: 'Collected',
-                data: colTl.map((m) => m.amount),
-                backgroundColor: colTl.map((m) => (m.ym === selColYm ? palette.profit : palette.profitSoft)),
-                borderColor: palette.profit,
-                borderWidth: colTl.map((m) => (m.ym === selColYm ? 1.5 : 0)),
-                borderRadius: 4,
-                maxBarThickness: 36
-              }
-            ]
-    },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      layout: { padding: { top: 18 } },
-      animation: { duration: animDuration },
-      onClick(_evt, elements) {
+  collectionsChart = new Chart(
+    collectionsChartRef.value,
+    buildCollectionsChartConfig({
+      colTl,
+      avgMonthly: stats.avgMonthlyCollectionNonZero,
+      style: colChartStyle.value,
+      zoom: colChartZoom.value,
+      selColYm,
+      cfg,
+      onBarClick(_evt, elements) {
         if (Date.now() < dragState.justDraggedUntil) return
         if (elements?.length > 0 && colTl[elements[0].index]) {
           selectedCollectionYm.value = colTl[elements[0].index].ym
         }
-      },
-      plugins: {
-        legend: {
-          position: 'bottom',
-          labels: { color: palette.inkMuted, boxWidth: 10, boxHeight: 10, padding: 8, font: commonFont }
-        },
-        tooltip: {
-          ...commonTooltip,
-          mode: 'index',
-          intersect: false,
-          callbacks: {
-            title(items) {
-              const idx = items?.[0] ? items[0].dataIndex : -1
-              const row = idx >= 0 ? colTl[idx] : null
-              return row ? row.fullLabel + (row.isCurrentMonth ? ' (Current)' : '') : ''
-            },
-            label(ctx) { return ` ${ctx.dataset.label}: ৳ ${formatTaka(ctx.parsed.y)}` },
-            footer(items) {
-              const idx = items?.[0] ? items[0].dataIndex : -1
-              const row = idx >= 0 ? colTl[idx] : null
-              if (!row) return ''
-              const lines = [`Total: ৳ ${formatTaka(row.amount)} (${row.count} ${row.count === 1 ? 'payment' : 'payments'})`]
-              if (row.profitCollected > 0) lines.push(`Est. Profit: ৳ ${formatTaka(row.profitCollected)}`)
-              if (row.prevMonthDeltaPct !== null) lines.push(`vs prev month: ${row.prevMonthDeltaPct >= 0 ? '+' : ''}${row.prevMonthDeltaPct}%`)
-              return lines
-            }
-          }
-        }
-      },
-      scales: {
-        x: {
-          stacked: colChartStyle.value === 'bar',
-          grid: { display: false },
-          border: { color: palette.grid },
-          ticks: {
-            autoSkip: colChartZoom.value === 'all',
-            maxRotation: 0,
-            color(ctx) {
-              const row = colTl[ctx.index]
-              if (row?.isCurrentMonth) return palette.accent
-              if (row?.ym === selColYm) return palette.ink
-              return palette.inkMuted
-            },
-            font(ctx) {
-              const row = colTl[ctx.index]
-              return { family: commonFont.family, size: 10.5, weight: row && (row.isCurrentMonth || row.ym === selColYm) ? '700' : '500' }
-            }
-          }
-        },
-        y: {
-          stacked: colChartStyle.value === 'bar',
-          beginAtZero: true,
-          suggestedMax: stats.avgMonthlyCollectionNonZero > 0 ? Math.round(stats.avgMonthlyCollectionNonZero * 1.2) : undefined,
-          grid: { color: palette.grid },
-          border: { display: false },
-          ticks: { color: palette.inkMuted, font: commonFont, callback: (v) => `৳ ${formatCompactTaka(v)}` }
-        }
       }
-    }
-  })
+    })
+  )
 
   nextTick(() => {
     if (!hasAutoScrolled.col && colViewportRef.value?.clientWidth > 0) {
@@ -396,7 +311,7 @@ function renderForecastChart(animate = true) {
     }
   }
   const cfg = getChartCommon(store.resolvedTheme.value === 'dark', animate)
-  const { palette, commonFont, commonTooltip, animDuration } = cfg
+  const { palette } = cfg
   const forTl = stats.forecastTimeline || []
   const selForYm = selectedForecastMonth.value?.ym || ''
   const targetType = forChartStyle.value === 'line' ? 'line' : 'bar'
@@ -417,137 +332,22 @@ function renderForecastChart(animate = true) {
   if (!forecastChartRef.value?.isConnected) return
   forecastChart = destroyChart(forecastChart)
 
-  forecastChart = new Chart(forecastChartRef.value, {
-    type: targetType,
-    plugins: forChartStyle.value === 'bar' ? [makeBarValueLabelPlugin(palette)] : [],
-    data: {
-      labels: forTl.map((m) => m.shortWithYear),
-      datasets:
-        forChartStyle.value === 'line'
-          ? [
-              {
-                label: 'Remaining Due',
-                data: forTl.map((m) => m.expected),
-                borderColor: palette.accent,
-                backgroundColor: palette.accentSoft,
-                borderWidth: 2.5,
-                fill: true,
-                tension: 0.3,
-                pointRadius: forTl.map((m) => (m.ym === selForYm ? 5 : m.expected > 0 ? 3 : 1.5)),
-                pointHoverRadius: 6
-              },
-              {
-                label: 'Already Paid',
-                data: forTl.map((m) => m.paidAmount),
-                borderColor: palette.profit,
-                backgroundColor: 'transparent',
-                borderDash: [4, 3],
-                borderWidth: 2,
-                tension: 0.3,
-                pointRadius: 2.5
-              }
-            ]
-          : [
-              {
-                label: 'Paid',
-                data: forTl.map((m) => m.paidAmount),
-                backgroundColor: palette.profitSoft,
-                borderColor: palette.profit,
-                borderWidth: forTl.map((m) => (m.ym === selForYm ? 1.5 : 0)),
-                borderRadius: 4,
-                maxBarThickness: 36
-              },
-              {
-                label: 'Overdue',
-                data: forTl.map((m) => m.overdueAmount),
-                backgroundColor: 'rgba(220, 38, 38, 0.78)',
-                borderColor: palette.danger,
-                borderWidth: forTl.map((m) => (m.ym === selForYm ? 1.5 : 0)),
-                borderRadius: 4,
-                maxBarThickness: 36
-              },
-              {
-                label: 'Upcoming',
-                data: forTl.map((m) => m.upcomingAmount),
-                backgroundColor: forTl.map((m) => (m.ym === selForYm ? palette.accent : palette.accentSoft)),
-                borderColor: palette.accent,
-                borderWidth: forTl.map((m) => (m.ym === selForYm ? 1.5 : 0)),
-                borderRadius: 4,
-                maxBarThickness: 36
-              }
-            ]
-    },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      layout: { padding: { top: 18 } },
-      animation: { duration: animDuration },
-      onClick(_evt, elements) {
+  forecastChart = new Chart(
+    forecastChartRef.value,
+    buildForecastChartConfig({
+      forTl,
+      style: forChartStyle.value,
+      zoom: forChartZoom.value,
+      selForYm,
+      cfg,
+      onBarClick(_evt, elements) {
         if (Date.now() < dragState.justDraggedUntil) return
         if (elements?.length > 0 && forTl[elements[0].index]) {
           selectedForecastYm.value = forTl[elements[0].index].ym
         }
-      },
-      plugins: {
-        legend: {
-          position: 'bottom',
-          labels: { color: palette.inkMuted, boxWidth: 10, boxHeight: 10, padding: 8, font: commonFont }
-        },
-        tooltip: {
-          ...commonTooltip,
-          mode: 'index',
-          intersect: false,
-          callbacks: {
-            title(items) {
-              const idx = items?.[0] ? items[0].dataIndex : -1
-              const row = idx >= 0 ? forTl[idx] : null
-              return row ? row.fullLabel + (row.isCurrentMonth ? ' (Current)' : '') : ''
-            },
-            label(ctx) { return ` ${ctx.dataset.label}: ৳ ${formatTaka(ctx.parsed.y)}` },
-            footer(items) {
-              const idx = items?.[0] ? items[0].dataIndex : -1
-              const row = idx >= 0 ? forTl[idx] : null
-              if (!row) return ''
-              const lines = [
-                `Scheduled Total: ৳ ${formatTaka(row.scheduledTotal)}`,
-                `Remaining Due: ৳ ${formatTaka(row.expected)} (${row.installments} unpaid / ${row.totalInstallments} EMIs)`
-              ]
-              if (row.collectionEfficiencyPct !== null) lines.push(`Collection efficiency: ${row.collectionEfficiencyPct}%`)
-              return lines
-            }
-          }
-        }
-      },
-      scales: {
-        x: {
-          stacked: forChartStyle.value === 'bar',
-          grid: { display: false },
-          border: { color: palette.grid },
-          ticks: {
-            autoSkip: forChartZoom.value === 'all',
-            maxRotation: 0,
-            color(ctx) {
-              const row = forTl[ctx.index]
-              if (row?.isCurrentMonth) return palette.accent
-              if (row?.ym === selForYm) return palette.ink
-              return palette.inkMuted
-            },
-            font(ctx) {
-              const row = forTl[ctx.index]
-              return { family: commonFont.family, size: 10.5, weight: row && (row.isCurrentMonth || row.ym === selForYm) ? '700' : '500' }
-            }
-          }
-        },
-        y: {
-          stacked: forChartStyle.value === 'bar',
-          beginAtZero: true,
-          grid: { color: palette.grid },
-          border: { display: false },
-          ticks: { color: palette.inkMuted, font: commonFont, callback: (v) => `৳ ${formatCompactTaka(v)}` }
-        }
       }
-    }
-  })
+    })
+  )
 
   nextTick(() => {
     if (!hasAutoScrolled.for && forViewportRef.value?.clientWidth > 0) {
@@ -575,90 +375,8 @@ function renderCapitalChart(animate = true) {
     return
   }
   const cfg = getChartCommon(store.resolvedTheme.value === 'dark', animate)
-  const { palette, commonFont, commonTooltip, animDuration } = cfg
   capitalChart = destroyChart(capitalChart)
-  capitalChart = new Chart(capitalChartRef.value, {
-    type: 'bar',
-    data: {
-      labels: capTl.map((m) => m.shortWithYear),
-      datasets: [
-        {
-          label: 'Cash Out (Buy Cost)',
-          data: capTl.map((m) => m.cashOut || 0),
-          backgroundColor: palette.warnBg,
-          borderRadius: 4,
-          maxBarThickness: 28,
-          order: 2
-        },
-        {
-          label: 'Cash Back (Down + EMI)',
-          data: capTl.map((m) => m.cashBack || 0),
-          backgroundColor: palette.profit,
-          borderRadius: 4,
-          maxBarThickness: 28,
-          order: 2
-        },
-        {
-          type: 'line',
-          label: 'Capital Tied Up',
-          data: capTl.map((m) => m.cumulativeTiedUp || 0),
-          borderColor: palette.accent,
-          backgroundColor: palette.accent,
-          borderWidth: 2.5,
-          pointRadius: 3.5,
-          pointHoverRadius: 5,
-          tension: 0.3,
-          fill: false,
-          order: 1
-        }
-      ]
-    },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      animation: { duration: animDuration },
-      plugins: {
-        legend: {
-          position: 'bottom',
-          labels: { color: palette.inkMuted, boxWidth: 10, boxHeight: 10, padding: 10, font: commonFont }
-        },
-        tooltip: {
-          ...commonTooltip,
-          mode: 'index',
-          intersect: false,
-          callbacks: {
-            title(items) {
-              const idx = items?.[0] ? items[0].dataIndex : -1
-              const row = idx >= 0 ? capTl[idx] : null
-              return row ? `${row.fullLabel}${row.isCurrentMonth ? ' (Current)' : ''}` : ''
-            },
-            label(ctx) { return ` ${ctx.dataset.label}: ৳ ${formatTaka(ctx.parsed.y)}` },
-            footer(items) {
-              const idx = items?.[0] ? items[0].dataIndex : -1
-              const row = idx >= 0 ? capTl[idx] : null
-              if (!row) return ''
-              const lines = []
-              if (row.cashBack > 0) {
-                lines.push(`Cash Back split: Down ৳ ${formatTaka(row.downBack)} + EMI ৳ ${formatTaka(row.emiBack)}`)
-              }
-              lines.push(`Net flow: ${row.netFlow >= 0 ? '+' : ''}৳ ${formatTaka(row.netFlow)}`)
-              lines.push(`Tied up (cumulative): ৳ ${formatTaka(row.cumulativeTiedUp)}`)
-              return lines
-            }
-          }
-        }
-      },
-      scales: {
-        x: { grid: { display: false }, border: { color: palette.grid }, ticks: { color: palette.inkMuted, font: commonFont } },
-        y: {
-          beginAtZero: true,
-          grid: { color: palette.grid },
-          border: { display: false },
-          ticks: { color: palette.inkMuted, font: commonFont, callback: (v) => `৳ ${formatCompactTaka(v)}` }
-        }
-      }
-    }
-  })
+  capitalChart = new Chart(capitalChartRef.value, buildCapitalChartConfig(capTl, cfg))
 }
 
 function onWindowResize() {

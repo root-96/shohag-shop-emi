@@ -1,6 +1,6 @@
 import { addDaysIso, daysBetweenIso, parseIsoDate, todayIso } from './date.js'
 import { inDateRange, resolveStatsDateRange, shiftYm } from './statsHelpers.js'
-import { buildProfitAndInvestmentSummaries } from './statsProfit.js'
+import { buildProfitAndInvestmentSummaries, createProfitAccumulator } from './statsProfit.js'
 import {
   createAgingBuckets,
   finalizeAgingBuckets,
@@ -51,41 +51,7 @@ export function computeBusinessStats(ledgers, allPayments, today, rangeOpts) {
   let totalDueToday = 0
   let totalDownPayment = 0
 
-  const profitAcc = {
-    totalMarketPrice: 0,
-    dealsWithMarketPrice: 0,
-    dealsWithBuyingPrice: 0,
-    dealsWithBothBuyAndMarket: 0,
-    totalBuyingCost: 0,
-    netCapitalOutlaid: 0,
-    buyingTrackedDownPayment: 0,
-    buyingTrackedFinanced: 0,
-    buyingTrackedCollected: 0,
-    buyingTrackedReturned: 0,
-    buyingTrackedExpectedReturn: 0,
-    totalRetailMargin: 0,
-    totalTrueExpectedProfit: 0,
-    totalEmiChargeOnBuying: 0,
-    totalUnattributedTrueProfit: 0,
-    perDealRealizedTrueProfit: 0,
-    trueProfitableDealsCount: 0,
-    proRataTrueProfitEarned: 0,
-    overdueTrueProfitAtRisk: 0,
-    lossDealsCount: 0,
-    missingBuyingPriceCustomers: [],
-    trueDealProfits: [],
-    totalEmiCharge: 0,
-    totalPrincipalInvested: 0,
-    trackedDownPayment: 0,
-    trackedFinanced: 0,
-    trackedCollected: 0,
-    perDealRealizedProfit: 0,
-    profitableDealsCount: 0,
-    proRataProfitEarned: 0,
-    costFirstRealizedProfit: 0,
-    overdueProfitAtRisk: 0,
-    dealProfits: []
-  }
+  const profitAcc = createProfitAccumulator()
 
   const profitRatioByCustomer = Object.create(null)
   const trueProfitRatioByCustomer = Object.create(null)
@@ -113,6 +79,9 @@ export function computeBusinessStats(ledgers, allPayments, today, rangeOpts) {
   let newSalesDown = 0
   let bookedTrackedCount = 0
   let bookedBuyingCost = 0
+  let bookedSellValue = 0
+  let bookedDownPayment = 0
+  let bookedFinanced = 0
   let bookedMarketProfit = 0
   let bookedEmiProfit = 0
   let bookedCombinedProfit = 0
@@ -189,6 +158,9 @@ export function computeBusinessStats(ledgers, allPayments, today, rangeOpts) {
       if (inDateRange(cSaleDate, dateRange.from, dateRange.to)) {
         bookedTrackedCount++
         bookedBuyingCost += bp
+        bookedSellValue += dealTotalSell
+        bookedDownPayment += dp
+        bookedFinanced += cFinanced
         bookedMarketProfit += dealRetailMargin
         bookedEmiProfit += dealEmiChargeOnBp
         bookedCombinedProfit += dealTrueProfit
@@ -242,6 +214,7 @@ export function computeBusinessStats(ledgers, allPayments, today, rangeOpts) {
         customerId: c.id || '',
         customerName: c.name || 'Customer',
         product: c.product || '',
+        saleDate: cSaleDate,
         buyingPrice: bp,
         marketPrice: mp,
         downPayment: dp,
@@ -308,6 +281,7 @@ export function computeBusinessStats(ledgers, allPayments, today, rangeOpts) {
         customerId: c.id || '',
         customerName: c.name || 'Customer',
         product: c.product || '',
+        saleDate: cSaleDate,
         marketPrice: mp,
         buyingPrice: bp,
         retailMargin: bp > 0 ? mp - bp : null,
@@ -345,6 +319,7 @@ export function computeBusinessStats(ledgers, allPayments, today, rangeOpts) {
 
     const sched = Array.isArray(l.schedule) ? l.schedule : []
     let custOverdueInstallments = 0
+    let custOldestOverdueDate = ''
     for (let sIdx = 0; sIdx < sched.length; sIdx++) {
       const row = sched[sIdx]
       const rowDate = String(row.dueDate || '')
@@ -413,6 +388,9 @@ export function computeBusinessStats(ledgers, allPayments, today, rangeOpts) {
       }
       if (row.isOverdue && row.due > 0) {
         custOverdueInstallments++
+        if (!custOldestOverdueDate || rowDate < custOldestOverdueDate) {
+          custOldestOverdueDate = rowDate
+        }
         const age = Math.abs(row.daysDiff)
         const bIdx = age <= 15 ? 0 : age <= 30 ? 1 : age <= 60 ? 2 : 3
         agingBuckets[bIdx].amount += row.due
@@ -439,6 +417,9 @@ export function computeBusinessStats(ledgers, allPayments, today, rangeOpts) {
         customerName: c.name || 'Customer',
         phone: c.phone || '',
         product: c.product || '',
+        saleDate: cSaleDate,
+        oldestOverdueDate: custOldestOverdueDate,
+        nextDueDate: l.nextDue ? l.nextDue.dueDate : '',
         buyingPrice: bp,
         unrecoveredBuyCost,
         overdueDays: l.overdueDays,
@@ -626,6 +607,9 @@ export function computeBusinessStats(ledgers, allPayments, today, rangeOpts) {
     newSalesDown,
     bookedTrackedCount,
     bookedBuyingCost,
+    bookedSellValue,
+    bookedDownPayment,
+    bookedFinanced,
     bookedMarketProfit,
     bookedEmiProfit,
     bookedCombinedProfit,

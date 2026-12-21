@@ -1,6 +1,15 @@
 import { addMonthsIso } from './date.js'
 import { monthsToYmInfo } from './statsHelpers.js'
 
+function compareDateDesc(aDate, bDate) {
+  const a = String(aDate || '').trim()
+  const b = String(bDate || '').trim()
+  if (a === b) return 0
+  if (!a) return 1
+  if (!b) return -1
+  return a > b ? -1 : 1
+}
+
 function buildBreakEven(active, unrecovered, avgMonthlyCollectionNonZero, refToday, currentMonthNum) {
   if (!active || unrecovered <= 0 || avgMonthlyCollectionNonZero <= 0) return null
   const monthsNeeded = Math.ceil(unrecovered / avgMonthlyCollectionNonZero)
@@ -12,6 +21,44 @@ function buildBreakEven(active, unrecovered, avgMonthlyCollectionNonZero, refTod
     targetLabel: targetInfo.fullLabel,
     targetDateIso,
     monthlyPace: avgMonthlyCollectionNonZero
+  }
+}
+
+export function createProfitAccumulator() {
+  return {
+    totalMarketPrice: 0,
+    dealsWithMarketPrice: 0,
+    dealsWithBuyingPrice: 0,
+    dealsWithBothBuyAndMarket: 0,
+    totalBuyingCost: 0,
+    netCapitalOutlaid: 0,
+    buyingTrackedDownPayment: 0,
+    buyingTrackedFinanced: 0,
+    buyingTrackedCollected: 0,
+    buyingTrackedReturned: 0,
+    buyingTrackedExpectedReturn: 0,
+    totalRetailMargin: 0,
+    totalTrueExpectedProfit: 0,
+    totalEmiChargeOnBuying: 0,
+    totalUnattributedTrueProfit: 0,
+    perDealRealizedTrueProfit: 0,
+    trueProfitableDealsCount: 0,
+    proRataTrueProfitEarned: 0,
+    overdueTrueProfitAtRisk: 0,
+    lossDealsCount: 0,
+    missingBuyingPriceCustomers: [],
+    trueDealProfits: [],
+    totalEmiCharge: 0,
+    totalPrincipalInvested: 0,
+    trackedDownPayment: 0,
+    trackedFinanced: 0,
+    trackedCollected: 0,
+    perDealRealizedProfit: 0,
+    profitableDealsCount: 0,
+    proRataProfitEarned: 0,
+    costFirstRealizedProfit: 0,
+    overdueProfitAtRisk: 0,
+    dealProfits: []
   }
 }
 
@@ -131,6 +178,8 @@ export function buildProfitAndInvestmentSummaries({
   const trueDealProfits = (acc.trueDealProfits || [])
     .slice()
     .sort((a, b) => {
+      const byDate = compareDateDesc(a.saleDate, b.saleDate)
+      if (byDate !== 0) return byDate
       if (b.trueExpectedProfit !== a.trueExpectedProfit) return b.trueExpectedProfit - a.trueExpectedProfit
       return b.buyingPrice - a.buyingPrice
     })
@@ -233,6 +282,8 @@ export function buildProfitAndInvestmentSummaries({
   const topProfitDeals = acc.dealProfits
     .slice()
     .sort((a, b) => {
+      const byDate = compareDateDesc(a.saleDate, b.saleDate)
+      if (byDate !== 0) return byDate
       if (b.expectedProfit !== a.expectedProfit) return b.expectedProfit - a.expectedProfit
       return b.proRataEarned - a.proRataEarned
     })

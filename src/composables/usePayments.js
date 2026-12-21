@@ -1,11 +1,14 @@
 import { computed, nextTick, reactive, ref } from 'vue'
-import { IS_LOCAL_HOST } from '../utils/constants.js'
-import { todayIso } from '../utils/date.js'
+import { buildCsvBlob, copyTextToClipboard, triggerBlobDownload } from '../utils/browser.js'
+import { DEFAULT_SHOP_NAME } from '../utils/constants.js'
+import { addDaysIso, formatShortDate, todayIso } from '../utils/date.js'
 import { formatTaka, generateId, parseNumInput } from '../utils/format.js'
+import { inDateRange, resolveStatsDateRange } from '../utils/statsHelpers.js'
 
 export function createPaymentsStore({
   today,
   appMode,
+  settings,
   activePayments,
   customerById,
   ledgers,
@@ -14,11 +17,14 @@ export function createPaymentsStore({
   inputRefs,
   resetDialogScroll,
   closeDialog,
-  callAppsScript,
+  runLiveMutation,
   showToast,
   openReceiptDialog
 }) {
   const paymentSearchQuery = ref('')
+  const paymentDatePreset = ref('all')
+  const paymentCustomFrom = ref('')
+  const paymentCustomTo = ref('')
   const paymentTargetId = ref('')
   const paymentForm = reactive({
     id: '',
@@ -33,8 +39,44 @@ export function createPaymentsStore({
   const paymentError = ref('')
   const confirmDeletePaymentId = ref(null)
 
+  const paymentDateRange = computed(() =>
+    resolveStatsDateRange(
+      paymentDatePreset.value,
+      paymentCustomFrom.value,
+      paymentCustomTo.value,
+      today.value
+    )
+  )
+
+  const hasPaymentFilter = computed(
+    () => Boolean(paymentSearchQuery.value.trim()) || paymentDateRange.value.isBounded || paymentDatePreset.value !== 'all'
+  )
+
+  function selectPaymentDatePreset(presetId) {
+    paymentDatePreset.value = presetId
+    if (presetId === 'custom') {
+      if (!paymentCustomFrom.value && !paymentCustomTo.value) {
+        paymentCustomFrom.value = addDaysIso(today.value, -29)
+        paymentCustomTo.value = today.value
+      }
+    } else {
+      const resolved = resolveStatsDateRange(presetId, '', '', today.value)
+      paymentCustomFrom.value = resolved.from
+      paymentCustomTo.value = resolved.to
+    }
+  }
+
+  function onPaymentCustomDateInput() {
+    paymentDatePreset.value = 'custom'
+  }
+
+  function resetPaymentDateRange() {
+    selectPaymentDatePreset('all')
+  }
+
   const enrichedPayments = computed(() => {
     const q = paymentSearchQuery.value.trim().toLowerCase()
+    const { from, to } = paymentDateRange.value
     return activePayments.value
       .map((p) => {
         const cust = customerById.value[p.customerId]
@@ -51,6 +93,7 @@ export function createPaymentsStore({
         }
       })
       .filter((row) => {
+        if (!inDateRange(row.paymentDate, from, to)) return false
         if (!q) return true
         return (
           String(row.customerName).toLowerCase().includes(q) ||
@@ -63,6 +106,51 @@ export function createPaymentsStore({
         return String(a.createdAt) > String(b.createdAt) ? -1 : 1
       })
   })
+
+  const enrichedPaymentsTotal = computed(() =>
+    enrichedPayments.value.reduce((sum, p) => sum + (Number(p.amount) || 0), 0)
+  )
+
+  async function copyPaymentsSummary() {
+    const rows = enrichedPayments.value
+    if (rows.length === 0) return
+    const shopName = (settings?.shopName || DEFAULT_SHOP_NAME).trim()
+    const rangeLabel = paymentDateRange.value.label
+    const lines = [
+      `*${shopName}* — Payment Summary`,
+      `Range: ${rangeLabel} | Payments: ${rows.length} | Total: ৳ ${formatTaka(enrichedPaymentsTotal.value)}`,
+      ''
+    ]
+    rows.slice(0, 60).forEach((p) => {
+      const note = p.note ? ` (${p.note})` : ''
+      lines.push(`${formatShortDate(p.paymentDate)} · ${p.customerName} — ৳ ${formatTaka(p.amount)}${note}`)
+    })
+    if (rows.length > 60) {
+      lines.push(`...and ${rows.length - 60} more`)
+    }
+    await copyTextToClipboard(lines.join('\n'))
+    showToast('Payment summary copied', 'success')
+  }
+
+  function exportPaymentsCsv() {
+    const rows = enrichedPayments.value
+    if (rows.length === 0) return
+    const csvRows = [
+      ['Date', 'Customer', 'Item', 'Note', 'Amount'],
+      ...rows.map((p) => [
+        formatShortDate(p.paymentDate),
+        p.customerName,
+        p.product || '',
+        p.note || '',
+        Number(p.amount) || 0
+      ]),
+      ['Total', '', '', `${rows.length} payments`, enrichedPaymentsTotal.value]
+    ]
+    const blob = buildCsvBlob(csvRows)
+    const slug = paymentDateRange.value.isBounded ? paymentDatePreset.value : 'all'
+    triggerBlobDownload(blob, `payments-${slug}-${today.value}.csv`, 1000)
+    showToast('Payments CSV exported', 'success')
+  }
 
   const paymentTargetLedger = computed(
     () => ledgers.value.find((l) => l.customer.id === paymentTargetId.value) || null
@@ -157,46 +245,32 @@ export function createPaymentsStore({
       }
     }
 
-    if (appMode.value === 'live' || !IS_LOCAL_HOST) {
-      if (saving.value) return
-      saving.value = true
-      try {
-        await callAppsScript({ action: 'addPayment', payment: record })
-        commitLocalPayment()
-      } catch (err) {
-        showToast(`Could not save to Google Sheet: ${err?.message || err}`, 'error')
-      } finally {
-        saving.value = false
-      }
-      return
-    }
-    commitLocalPayment()
+    await runLiveMutation({ action: 'addPayment', payment: record }, commitLocalPayment, 'Could not save to Google Sheet')
   }
 
   async function deletePayment(paymentId) {
-    if (appMode.value === 'live' || !IS_LOCAL_HOST) {
-      if (saving.value) return
-      saving.value = true
-      try {
-        await callAppsScript({ action: 'deletePayment', paymentId })
-        confirmDeletePaymentId.value = null
-        activePayments.value = activePayments.value.filter((p) => p.id !== paymentId)
-        showToast('Payment removed', 'info')
-      } catch (err) {
-        showToast(`Could not remove payment from Google Sheet: ${err?.message || err}`, 'error')
-      } finally {
-        saving.value = false
-      }
-      return
+    const commitDelete = () => {
+      confirmDeletePaymentId.value = null
+      activePayments.value = activePayments.value.filter((p) => p.id !== paymentId)
+      showToast('Payment removed', 'info')
     }
-    confirmDeletePaymentId.value = null
-    activePayments.value = activePayments.value.filter((p) => p.id !== paymentId)
-    showToast('Payment removed', 'info')
+    await runLiveMutation({ action: 'deletePayment', paymentId }, commitDelete, 'Could not remove payment from Google Sheet')
   }
 
   return {
     paymentSearchQuery,
+    paymentDatePreset,
+    paymentCustomFrom,
+    paymentCustomTo,
+    paymentDateRange,
+    hasPaymentFilter,
     enrichedPayments,
+    enrichedPaymentsTotal,
+    selectPaymentDatePreset,
+    onPaymentCustomDateInput,
+    resetPaymentDateRange,
+    copyPaymentsSummary,
+    exportPaymentsCsv,
     paymentTargetId,
     paymentForm,
     paymentError,

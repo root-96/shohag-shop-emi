@@ -6,6 +6,40 @@ const store = useAppStore()
 
 <template>
   <section role="tabpanel" aria-labelledby="tab-alerts">
+    <div class="ledger-card p-3 mb-3">
+      <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <div class="d-flex flex-wrap align-items-center gap-3 small tabular">
+          <span class="fw-bold">
+            <i class="bi bi-calendar2-check me-1" aria-hidden="true"></i>Daily Closing
+            <span class="fw-normal ms-1" style="color: var(--ink-muted);">{{ store.formatShortDate(store.dailyClosingSummary.value.todayIso) }}</span>
+          </span>
+          <span>
+            Today: <strong style="color: var(--profit-ink);">৳ {{ store.formatTaka(store.dailyClosingSummary.value.collectedToday) }}</strong>
+            <span style="color: var(--ink-muted);"> ({{ store.dailyClosingSummary.value.paymentsTodayCount }})</span>
+          </span>
+          <span>
+            Overdue: <strong style="color: var(--danger-ink);">{{ store.dailyClosingSummary.value.overdueCount }} · ৳ {{ store.formatTaka(store.dailyClosingSummary.value.overdueTotal) }}</strong>
+          </span>
+          <span>
+            Due tomorrow: <strong style="color: var(--warn-ink);">{{ store.dailyClosingSummary.value.dueTomorrowCount }} · ৳ {{ store.formatTaka(store.dailyClosingSummary.value.dueTomorrowTotal) }}</strong>
+          </span>
+        </div>
+        <div class="d-flex align-items-center gap-2 flex-shrink-0">
+          <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" @click="store.copyDailyClosingSummary">
+            <i class="bi bi-clipboard me-1" aria-hidden="true"></i>Copy
+          </button>
+          <a
+            :href="store.dailyClosingWhatsAppUrl.value"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="btn btn-sm btn-outline-success py-0 px-2"
+          >
+            <i class="bi bi-whatsapp me-1" aria-hidden="true"></i>WhatsApp
+          </a>
+        </div>
+      </div>
+    </div>
+
     <div class="row g-3">
       <div class="col-12 col-lg-6">
         <div class="ledger-card h-100">

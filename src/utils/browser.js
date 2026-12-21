@@ -17,6 +17,17 @@ export async function copyTextToClipboard(text) {
   }
 }
 
+export function csvCell(value) {
+  let s = String(value ?? '')
+  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`
+  return `"${s.replace(/"/g, '""')}"`
+}
+
+export function buildCsvBlob(rows) {
+  const csv = rows.map((r) => r.map(csvCell).join(',')).join('\r\n')
+  return new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8;' })
+}
+
 export function triggerBlobDownload(blob, filename, revokeDelayMs = 2000) {
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
