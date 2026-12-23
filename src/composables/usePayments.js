@@ -288,6 +288,10 @@ export function createPaymentsStore({
     await runLiveMutation({ action: 'deletePayment', paymentId }, commitDelete, 'Could not remove payment from Google Sheet')
   }
 
+  function hasUnsavedPaymentChanges() {
+    return ['amount', 'paymentDate', 'note'].some((f) => isPaymentFieldDirty(f))
+  }
+
   return {
     paymentSearchQuery,
     paymentDatePreset,
@@ -306,6 +310,7 @@ export function createPaymentsStore({
     paymentForm,
     paymentError,
     isPaymentFieldDirty,
+    hasUnsavedPaymentChanges,
     paymentTargetLedger,
     previewRemainingAfterPayment,
     confirmDeletePaymentId,

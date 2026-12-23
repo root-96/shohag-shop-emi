@@ -123,12 +123,18 @@ export function makeAvgLinePlugin(palette, avgVal, labelText) {
       cCtx.moveTo(chart.chartArea.left, yPx)
       cCtx.lineTo(chart.chartArea.right, yPx)
       cCtx.stroke()
-      cCtx.globalAlpha = 0.85
-      cCtx.fillStyle = palette.inkMuted
+      cCtx.globalAlpha = 0.92
       cCtx.font = '600 10px "Plus Jakarta Sans", system-ui, sans-serif'
-      cCtx.textAlign = 'right'
+      const textW = cCtx.measureText(labelText).width
+      const padX = 4
+      const labelX = chart.chartArea.left + 4
+      const labelBottom = Math.max(chart.chartArea.top + 14, yPx - 3)
+      cCtx.fillStyle = palette.surface
+      cCtx.fillRect(labelX - 1, labelBottom - 12, textW + padX * 2, 13)
+      cCtx.fillStyle = palette.inkMuted
+      cCtx.textAlign = 'left'
       cCtx.textBaseline = 'bottom'
-      cCtx.fillText(labelText, chart.chartArea.right - 4, Math.max(chart.chartArea.top + 10, yPx - 3))
+      cCtx.fillText(labelText, labelX + padX - 1, labelBottom)
       cCtx.restore()
     }
   }

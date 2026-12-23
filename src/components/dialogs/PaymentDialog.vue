@@ -104,7 +104,7 @@ const store = useAppStore()
       <div class="dialog-footer">
         <button type="button" class="btn btn-outline-secondary" :disabled="store.saving.value" @click="store.closeDialog('payment')">Cancel</button>
         <button type="submit" class="btn btn-accent px-4" :disabled="store.saving.value">
-          {{ store.saving.value ? 'Saving...' : store.paymentForm.id ? 'Save changes' : 'Save payment' }}
+          {{ store.saving.value ? 'Saving…' : store.paymentForm.id ? 'Save changes' : 'Save payment' }}
         </button>
       </div>
     </form>

@@ -605,11 +605,36 @@ export function createCustomerFormStore({
     applyEmiCode(rawCode)
   }
 
+  function hasUnsavedCustomerChanges() {
+    const fields = [
+      'name',
+      'phone',
+      'product',
+      'address',
+      'notes',
+      'buyingPrice',
+      'marketPrice',
+      'downPayment',
+      'interestRate',
+      'totalDue',
+      'months',
+      'lmonthPct',
+      'saleDate',
+      'firstDueDate'
+    ]
+    if (fields.some((f) => isCustomerFieldDirty(f))) return true
+    if (customerForm.scheduleRows.length !== customerBaseline.scheduleRows.length) return true
+    return customerForm.scheduleRows.some(
+      (_r, idx) => isScheduleRowFieldDirty(idx, 'dueDate') || isScheduleRowFieldDirty(idx, 'expected')
+    )
+  }
+
   return {
     customerForm,
     customerErrors,
     isCustomerFieldDirty,
     isScheduleRowFieldDirty,
+    hasUnsavedCustomerChanges,
     previewTotalDue,
     previewBuyingProfit,
     previewScheduleSummary,

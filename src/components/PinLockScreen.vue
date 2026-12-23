@@ -5,11 +5,11 @@ const store = useAppStore()
 </script>
 
 <template>
-  <main class="pin-gate d-flex align-items-center justify-content-center min-vh-100 p-3">
+  <main class="pin-gate d-flex align-items-center justify-content-center p-3">
     <div class="ledger-card p-4 w-100" style="max-width: 360px;">
       <div class="text-center mb-3">
         <span class="pin-badge mb-2" aria-hidden="true"><i class="bi bi-lock-fill fs-4"></i></span>
-        <h1 class="h5 fw-bold mb-1">{{ store.settings.shopName || store.DEFAULT_SHOP_NAME }}</h1>
+        <h1 class="h5 fw-bold mb-1" translate="no">{{ store.settings.shopName || store.DEFAULT_SHOP_NAME }}</h1>
         <p id="pinLoginHint" class="small mb-0" style="color: var(--ink-muted);">Enter PIN to unlock</p>
       </div>
 
@@ -32,7 +32,6 @@ const store = useAppStore()
             :aria-describedby="store.pinError.value ? 'pinLoginErr' : 'pinLoginHint'"
             class="form-control text-center tabular fw-bold pin-input"
             placeholder="••••"
-            autofocus
           >
           <button
             type="button"
@@ -49,7 +48,7 @@ const store = useAppStore()
         </div>
         <button type="submit" class="btn btn-accent btn-lg w-100 fw-semibold" :disabled="store.pinChecking.value">
           <i class="bi me-2" :class="store.pinChecking.value ? 'bi-arrow-repeat spin-icon' : 'bi-unlock-fill'" aria-hidden="true"></i>
-          {{ store.pinChecking.value ? 'Verifying...' : 'Unlock' }}
+          {{ store.pinChecking.value ? 'Verifying…' : 'Unlock' }}
         </button>
       </form>
 

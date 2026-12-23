@@ -24,7 +24,7 @@ const iconUrl = `${import.meta.env.BASE_URL}icon-192.png`
           <div class="small text-truncate" style="color: var(--ink-muted);">Fast home-screen app · live Google Sheet sync</div>
         </div>
       </div>
-      <button type="button" class="btn-close" aria-label="Close" @click="store.dismissInstallBanner"></button>
+      <button type="button" class="btn-close flex-shrink-0" aria-label="Close" @click="store.dismissInstallBanner"></button>
     </div>
 
     <div class="dialog-body">

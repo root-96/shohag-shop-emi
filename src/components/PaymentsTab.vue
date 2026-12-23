@@ -112,7 +112,7 @@ const store = useAppStore()
                 v-model="store.paymentSearchQuery.value"
                 type="search"
                 class="form-control form-control-sm"
-                placeholder="Filter by customer, item, note..."
+                placeholder="Filter by customer, item, note…"
                 aria-label="Search payments"
                 spellcheck="false"
               >

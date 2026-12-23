@@ -45,7 +45,7 @@ const store = useAppStore()
                 type="text"
                 class="form-control"
                 :class="{ 'input-dirty': Boolean(store.customerForm.importCodeText) }"
-                placeholder="Paste EMI1:... code here"
+                placeholder="Paste EMI1:… code here"
                 aria-label="Paste EMI code"
                 autocorrect="off"
                 autocapitalize="none"
@@ -311,7 +311,7 @@ const store = useAppStore()
       <div class="dialog-footer">
         <button type="button" class="btn btn-outline-secondary" :disabled="store.saving.value" @click="store.closeDialog('customer')">Cancel</button>
         <button type="submit" class="btn btn-accent px-4" :disabled="store.saving.value">
-          {{ store.saving.value ? 'Saving...' : store.customerForm.id ? 'Save changes' : 'Save customer' }}
+          {{ store.saving.value ? 'Saving…' : store.customerForm.id ? 'Save changes' : 'Save customer' }}
         </button>
       </div>
     </form>

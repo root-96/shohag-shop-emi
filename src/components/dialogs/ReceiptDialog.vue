@@ -223,10 +223,10 @@ const store = useAppStore()
 
     <div v-if="store.receiptLedger.value" class="dialog-footer receipt-dialog-footer flex-wrap">
       <button type="button" class="btn btn-success flex-grow-1" :disabled="store.receiptExporting.value" @click="store.shareReceiptImage">
-        <i class="bi bi-whatsapp me-1" aria-hidden="true"></i>{{ store.receiptExporting.value ? 'Preparing...' : 'Share Image' }}
+        <i class="bi bi-whatsapp me-1" aria-hidden="true"></i>{{ store.receiptExporting.value ? 'Preparing…' : 'Share Image' }}
       </button>
       <button type="button" class="btn btn-accent flex-grow-1" :disabled="store.receiptExporting.value" @click="store.downloadReceiptJpg">
-        <i class="bi bi-file-earmark-image me-1" aria-hidden="true"></i>{{ store.receiptExporting.value ? 'Saving...' : 'Save JPG' }}
+        <i class="bi bi-file-earmark-image me-1" aria-hidden="true"></i>{{ store.receiptExporting.value ? 'Saving…' : 'Save JPG' }}
       </button>
       <button type="button" class="btn btn-outline-secondary flex-grow-1" @click="store.copyReceipt">
         <i class="bi bi-clipboard me-1" aria-hidden="true"></i>Copy

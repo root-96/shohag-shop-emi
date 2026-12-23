@@ -28,7 +28,7 @@ const themeOptions = [
             </div>
           </div>
           <button type="button" class="btn btn-sm btn-accent mb-3" :disabled="store.saving.value" @click="store.saveShopPreferences">
-            {{ store.saving.value ? 'Saving...' : 'Save shop settings' }}
+            {{ store.saving.value ? 'Saving…' : 'Save shop settings' }}
           </button>
 
           <div class="pt-3 border-top">
@@ -150,7 +150,7 @@ const themeOptions = [
             </div>
             <div class="col-5 col-sm-3 col-md-2">
               <button type="submit" class="btn btn-sm btn-outline-secondary w-100" :disabled="store.pinSaving.value">
-                {{ store.pinSaving.value ? 'Saving...' : 'Update PIN' }}
+                {{ store.pinSaving.value ? 'Saving…' : 'Update PIN' }}
               </button>
             </div>
             <div class="col-12 col-sm-5 col-md-7 small" style="color: var(--ink-muted);">
