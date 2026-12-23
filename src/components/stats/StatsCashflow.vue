@@ -1,6 +1,6 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
-import Chart from 'chart.js/auto'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, useTemplateRef, watch } from 'vue'
+import Chart from '../../utils/chartInit.js'
 import { useAppStore } from '../../composables/useAppStore.js'
 import { destroyChart } from '../../composables/useChart.js'
 import { getChartCommon } from '../../utils/chartHelpers.js'
@@ -11,11 +11,11 @@ import {
 } from '../../utils/statsCharts.js'
 
 const store = useAppStore()
-const collectionsChartRef = ref(null)
-const forecastChartRef = ref(null)
-const capitalChartRef = ref(null)
-const colViewportRef = ref(null)
-const forViewportRef = ref(null)
+const collectionsChartRef = useTemplateRef('collectionsChartRef')
+const forecastChartRef = useTemplateRef('forecastChartRef')
+const capitalChartRef = useTemplateRef('capitalChartRef')
+const colViewportRef = useTemplateRef('colViewportRef')
+const forViewportRef = useTemplateRef('forViewportRef')
 
 const colChartStyle = ref('bar')
 const colChartZoom = ref('6m')

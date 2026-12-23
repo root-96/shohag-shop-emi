@@ -159,6 +159,15 @@ export function createAuthSyncStore({
   const isUnlocked = computed(
     () => Boolean(verifiedPin.value) && Boolean(pinExpiresOn.value) && today.value <= pinExpiresOn.value
   )
+  watch(isUnlocked, (unlocked, prevUnlocked) => {
+    if (prevUnlocked && !unlocked) {
+      ;['detail', 'customer', 'payment', 'receipt', 'install'].forEach(closeDialog)
+      if (appMode.value === 'live' || !IS_LOCAL_HOST) {
+        liveCustomers.value = []
+        livePayments.value = []
+      }
+    }
+  })
   const pinStatusText = computed(() => (isUnlocked.value ? 'Unlocked' : 'Locked'))
 
   function persistSettingsObj() {

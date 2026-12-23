@@ -123,22 +123,22 @@ export function createUiStore({ getIsUnlocked, openReceiptDialog }) {
     safeWriteStr(STORAGE_KEYS.LANG, lang.value)
   }
 
-  // Dialog & input refs registry
-  const dialogRefs = reactive({
+  // Dialog & input refs registry (plain objects so native DOM nodes are never proxied)
+  const dialogRefs = {
     sync: null,
     customer: null,
     payment: null,
     detail: null,
     receipt: null,
     install: null
-  })
-  const inputRefs = reactive({
+  }
+  const inputRefs = {
     custName: null,
     custProduct: null,
     custBuyingPrice: null,
     custTotalDue: null,
     payAmount: null
-  })
+  }
 
   function resetDialogScroll(dlg) {
     if (!dlg) return

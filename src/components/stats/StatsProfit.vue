@@ -1,6 +1,6 @@
 <script setup>
-import { computed, nextTick, ref } from 'vue'
-import Chart from 'chart.js/auto'
+import { computed, nextTick, ref, useTemplateRef } from 'vue'
+import Chart from '../../utils/chartInit.js'
 import { useAppStore } from '../../composables/useAppStore.js'
 import { destroyChart, useChartLifecycle } from '../../composables/useChart.js'
 import { getChartCommon } from '../../utils/chartHelpers.js'
@@ -14,11 +14,11 @@ import {
 import { inDateRange } from '../../utils/statsHelpers.js'
 
 const store = useAppStore()
-const investmentChartRef = ref(null)
-const profitSplitChartRef = ref(null)
-const proRataTrendChartRef = ref(null)
-const dualProfitChartRef = ref(null)
-const salesTrendChartRef = ref(null)
+const investmentChartRef = useTemplateRef('investmentChartRef')
+const profitSplitChartRef = useTemplateRef('profitSplitChartRef')
+const proRataTrendChartRef = useTemplateRef('proRataTrendChartRef')
+const dualProfitChartRef = useTemplateRef('dualProfitChartRef')
+const salesTrendChartRef = useTemplateRef('salesTrendChartRef')
 
 const showAdvancedBuying = ref(false)
 const showEmiProgress = ref(false)

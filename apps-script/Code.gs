@@ -179,10 +179,10 @@ function jsonOut_(obj) {
     .setMimeType(ContentService.MimeType.JSON);
 }
 
-function formatDateCell_(val) {
+function formatDateCell_(val, tz) {
   if (val === null || val === undefined || val === "") return "";
   if (Object.prototype.toString.call(val) === "[object Date]" && !isNaN(val.getTime())) {
-    return Utilities.formatDate(val, Session.getScriptTimeZone(), "yyyy-MM-dd");
+    return Utilities.formatDate(val, tz || "Asia/Dhaka", "yyyy-MM-dd");
   }
   var s = String(val).trim();
   if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
@@ -317,6 +317,7 @@ function parseJsonArrayCell_(val) {
 function readCustomers_(ss) {
   var sheet = ss.getSheetByName(CUSTOMERS_SHEET);
   if (!sheet || sheet.getLastRow() < 2) return [];
+  var tz = readSettings_(ss).Timezone || "Asia/Dhaka";
   var cols = Math.min(CUSTOMER_HEADERS.length, Math.max(15, sheet.getLastColumn()));
   var rows = sheet.getRange(2, 1, sheet.getLastRow() - 1, cols).getValues();
   var out = [];
@@ -342,8 +343,8 @@ function readCustomers_(ss) {
       typicalEmi: Math.round(Number(r[8]) || 0),
       lastEmi: Math.round(Number(r[9]) || 0),
       lmonthPct: Number(r[10] === "" ? 75 : r[10]),
-      saleDate: formatDateCell_(r[11]),
-      firstDueDate: formatDateCell_(r[12]),
+      saleDate: formatDateCell_(r[11], tz),
+      firstDueDate: formatDateCell_(r[12], tz),
       createdAt: formatIsoTimestamp_(r[13]),
       updatedAt: formatIsoTimestamp_(r[14]),
       marketPrice: mp,
@@ -359,6 +360,7 @@ function readCustomers_(ss) {
 function readPayments_(ss) {
   var sheet = ss.getSheetByName(PAYMENTS_SHEET);
   if (!sheet || sheet.getLastRow() < 2) return [];
+  var tz = readSettings_(ss).Timezone || "Asia/Dhaka";
   var rows = sheet.getRange(2, 1, sheet.getLastRow() - 1, PAYMENT_HEADERS.length).getValues();
   var out = [];
   for (var i = 0; i < rows.length; i++) {
@@ -368,7 +370,7 @@ function readPayments_(ss) {
       id: String(r[0]),
       customerId: String(r[1] || ""),
       amount: Math.round(Number(r[2]) || 0),
-      paymentDate: formatDateCell_(r[3]),
+      paymentDate: formatDateCell_(r[3], tz),
       method: String(r[4] || "Cash"),
       note: String(r[5] || ""),
       createdAt: formatIsoTimestamp_(r[6])
@@ -461,15 +463,82 @@ function addPayment_(ss, p) {
   var sheet = ss.getSheetByName(PAYMENTS_SHEET);
   var existing = findRowIndexById_(sheet, p.id);
   var rowValues = paymentToRow_(p);
-  if (existing > 0) {
-    sheet.getRange(existing, 1, 1, PAYMENT_HEADERS.length).setValues([rowValues]);
-    sheet.getRange(existing, 4, 1, 1).setNumberFormat("@");
-  } else {
-    sheet.appendRow(rowValues);
-    var newRow = sheet.getLastRow();
-    sheet.getRange(newRow, 4, 1, 1).setNumberFormat("@");
-  }
+  var targetRow = existing > 0 ? existing : sheet.getLastRow() + 1;
+  sheet.getRange(targetRow, 4).setNumberFormat("@");
+  sheet.getRange(targetRow, 1, 1, PAYMENT_HEADERS.length).setValues([rowValues]);
   return p;
+}
+
+function buildIdRowMap_(sheet) {
+  var map = {};
+  var lastRow = sheet.getLastRow();
+  if (lastRow < 2) return map;
+  var ids = sheet.getRange(2, 1, lastRow - 1, 1).getValues();
+  for (var i = 0; i < ids.length; i++) {
+    var key = String(ids[i][0] || "");
+    if (key) map[key] = i + 2;
+  }
+  return map;
+}
+
+function bulkUpsertCustomers_(ss, customers) {
+  if (!customers.length) return;
+  var sheet = ss.getSheetByName(CUSTOMERS_SHEET);
+  var idMap = buildIdRowMap_(sheet);
+  var newRows = [];
+  var newRowIdxById = {};
+  for (var i = 0; i < customers.length; i++) {
+    var c = customers[i];
+    if (!c || !c.id) continue;
+    var cid = String(c.id);
+    var rowValues = customerToRow_(c);
+    var rowIdx = idMap[cid];
+    if (rowIdx > 0) {
+      sheet.getRange(rowIdx, 3).setNumberFormat("@");
+      sheet.getRange(rowIdx, 12, 1, 2).setNumberFormat("@");
+      sheet.getRange(rowIdx, 1, 1, CUSTOMER_HEADERS.length).setValues([rowValues]);
+    } else if (newRowIdxById[cid] !== undefined) {
+      newRows[newRowIdxById[cid]] = rowValues;
+    } else {
+      newRowIdxById[cid] = newRows.length;
+      newRows.push(rowValues);
+    }
+  }
+  if (newRows.length > 0) {
+    var startRow = sheet.getLastRow() + 1;
+    sheet.getRange(startRow, 3, newRows.length, 1).setNumberFormat("@");
+    sheet.getRange(startRow, 12, newRows.length, 2).setNumberFormat("@");
+    sheet.getRange(startRow, 1, newRows.length, CUSTOMER_HEADERS.length).setValues(newRows);
+  }
+}
+
+function bulkUpsertPayments_(ss, payments) {
+  if (!payments.length) return;
+  var sheet = ss.getSheetByName(PAYMENTS_SHEET);
+  var idMap = buildIdRowMap_(sheet);
+  var newRows = [];
+  var newRowIdxById = {};
+  for (var i = 0; i < payments.length; i++) {
+    var p = payments[i];
+    if (!p || !p.id || !p.customerId) continue;
+    var pid = String(p.id);
+    var rowValues = paymentToRow_(p);
+    var rowIdx = idMap[pid];
+    if (rowIdx > 0) {
+      sheet.getRange(rowIdx, 4).setNumberFormat("@");
+      sheet.getRange(rowIdx, 1, 1, PAYMENT_HEADERS.length).setValues([rowValues]);
+    } else if (newRowIdxById[pid] !== undefined) {
+      newRows[newRowIdxById[pid]] = rowValues;
+    } else {
+      newRowIdxById[pid] = newRows.length;
+      newRows.push(rowValues);
+    }
+  }
+  if (newRows.length > 0) {
+    var startRow = sheet.getLastRow() + 1;
+    sheet.getRange(startRow, 4, newRows.length, 1).setNumberFormat("@");
+    sheet.getRange(startRow, 1, newRows.length, PAYMENT_HEADERS.length).setValues(newRows);
+  }
 }
 
 function deletePayment_(ss, paymentId) {
@@ -569,12 +638,8 @@ function doPost(e) {
     if (action === "bulkPush") {
       var customers = Array.isArray(body.customers) ? body.customers : [];
       var payments = Array.isArray(body.payments) ? body.payments : [];
-      for (var i = 0; i < customers.length; i++) {
-        upsertCustomer_(ss, customers[i]);
-      }
-      for (var j = 0; j < payments.length; j++) {
-        addPayment_(ss, payments[j]);
-      }
+      bulkUpsertCustomers_(ss, customers);
+      bulkUpsertPayments_(ss, payments);
       var bulkPins = getSheetPins_(ss);
       return jsonOut_({
         ok: true,

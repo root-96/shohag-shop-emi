@@ -5,6 +5,11 @@ import { decodeEmiCode, encodeEmiCode } from '../utils/emiCode.js'
 import { formatTaka, generateId, parseNumInput } from '../utils/format.js'
 import { buildInstallmentSchedule } from '../utils/ledger.js'
 
+let nextScheduleRowKey = 1
+function makeScheduleRow(dueDate, expected) {
+  return { _key: nextScheduleRowKey++, dueDate, expected }
+}
+
 export function createCustomerFormStore({
   today,
   appMode,
@@ -42,6 +47,7 @@ export function createCustomerFormStore({
     scheduleRows: [],
     showScheduleEditor: false,
     scheduleCustomized: false,
+    scheduleDatesCustomized: false,
     importBoxOpen: false,
     importCodeText: '',
     importError: '',
@@ -114,12 +120,13 @@ export function createCustomerFormStore({
       firstDueDate: firstDue,
       lmonthPct: customerForm.lmonthPct
     })
-    customerForm.scheduleRows = sched.map((r) => ({ dueDate: r.dueDate, expected: r.expected }))
+    customerForm.scheduleRows = sched.map((r) => makeScheduleRow(r.dueDate, r.expected))
     customerErrors.schedule = ''
   }
 
   function resetScheduleToAuto() {
     customerForm.scheduleCustomized = false
+    customerForm.scheduleDatesCustomized = false
     syncScheduleRowsFromParams()
   }
 
@@ -136,6 +143,7 @@ export function createCustomerFormStore({
 
   function onScheduleCellDateInput() {
     customerForm.scheduleCustomized = true
+    customerForm.scheduleDatesCustomized = true
   }
 
   watch(
@@ -145,19 +153,27 @@ export function createCustomerFormStore({
         syncScheduleRowsFromParams()
       } else {
         const targetMonths = Math.max(1, Math.min(24, Math.round(Number(customerForm.months) || 1)))
+        const firstDue = customerForm.firstDueDate || today.value
         if (customerForm.scheduleRows.length !== targetMonths) {
-          const firstDue = customerForm.firstDueDate || today.value
           const nextRows = []
           for (let i = 0; i < targetMonths; i++) {
             const prev = customerForm.scheduleRows[i]
-            nextRows.push({
-              dueDate: prev?.dueDate ? prev.dueDate : addMonthsIso(firstDue, i),
-              expected: prev ? Math.max(0, Math.round(Number(prev.expected) || 0)) : 0
-            })
+            nextRows.push(
+              makeScheduleRow(
+                customerForm.scheduleDatesCustomized && prev?.dueDate
+                  ? prev.dueDate
+                  : addMonthsIso(firstDue, i),
+                prev ? Math.max(0, Math.round(Number(prev.expected) || 0)) : 0
+              )
+            )
           }
           customerForm.scheduleRows = nextRows
           const sum = nextRows.reduce((s, r) => s + r.expected, 0)
           customerForm.totalDue = String(sum)
+        } else if (!customerForm.scheduleDatesCustomized) {
+          for (let i = 0; i < customerForm.scheduleRows.length; i++) {
+            customerForm.scheduleRows[i].dueDate = addMonthsIso(firstDue, i)
+          }
         }
       }
     }
@@ -194,14 +210,14 @@ export function createCustomerFormStore({
     customerForm.months = decoded.months
     customerForm.lmonthPct = decoded.lmonthPct
     customerForm.scheduleCustomized = true
+    customerForm.scheduleDatesCustomized = false
     customerForm.totalDue = String(decoded.totalDue)
 
     const firstDue = customerForm.firstDueDate || addMonthsIso(customerForm.saleDate || today.value, 1)
     if (decoded.scheduleAmounts) {
-      customerForm.scheduleRows = decoded.scheduleAmounts.map((amt, idx) => ({
-        dueDate: addMonthsIso(firstDue, idx),
-        expected: amt
-      }))
+      customerForm.scheduleRows = decoded.scheduleAmounts.map((amt, idx) =>
+        makeScheduleRow(addMonthsIso(firstDue, idx), amt)
+      )
     } else {
       const sched = buildInstallmentSchedule({
         totalDue: decoded.totalDue,
@@ -211,7 +227,7 @@ export function createCustomerFormStore({
         lastEmi: decoded.lastEmi,
         lmonthPct: decoded.lmonthPct
       })
-      customerForm.scheduleRows = sched.map((r) => ({ dueDate: r.dueDate, expected: r.expected }))
+      customerForm.scheduleRows = sched.map((r) => makeScheduleRow(r.dueDate, r.expected))
     }
     customerForm.showScheduleEditor = true
     customerForm.planLocked = true
@@ -293,6 +309,7 @@ export function createCustomerFormStore({
       scheduleRows: [],
       showScheduleEditor: false,
       scheduleCustomized: false,
+      scheduleDatesCustomized: false,
       importBoxOpen: false,
       importCodeText: '',
       importError: '',
@@ -327,6 +344,9 @@ export function createCustomerFormStore({
       firstDueDate: c.firstDueDate || today.value,
       lmonthPct: c.lmonthPct
     })
+    const datesDifferFromDefault = builtSched.some(
+      (r, idx) => !defaultSched[idx] || r.dueDate !== defaultSched[idx].dueDate
+    )
     const differsFromDefault =
       hasCustom ||
       builtSched.some(
@@ -366,9 +386,10 @@ export function createCustomerFormStore({
       saleDate: c.saleDate || today.value,
       firstDueDate: c.firstDueDate || addMonthsIso(today.value, 1),
       firstDueTouched: true,
-      scheduleRows: builtSched.map((r) => ({ dueDate: r.dueDate, expected: r.expected })),
+      scheduleRows: builtSched.map((r) => makeScheduleRow(r.dueDate, r.expected)),
       showScheduleEditor: differsFromDefault,
       scheduleCustomized: differsFromDefault,
+      scheduleDatesCustomized: datesDifferFromDefault,
       importBoxOpen: false,
       importCodeText: '',
       importError: '',

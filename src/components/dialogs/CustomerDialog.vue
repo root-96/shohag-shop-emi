@@ -269,7 +269,7 @@ const store = useAppStore()
           </div>
 
           <div v-if="store.customerForm.showScheduleEditor" class="mt-2 pt-2 border-top" style="border-color: color-mix(in srgb, var(--accent-brand) 22%, transparent) !important;">
-            <div v-for="(row, idx) in store.customerForm.scheduleRows" :key="idx" class="schedule-edit-row">
+            <div v-for="(row, idx) in store.customerForm.scheduleRows" :key="row._key || idx" class="schedule-edit-row">
               <span class="small fw-semibold">Mo {{ idx + 1 }}</span>
               <input v-model="row.dueDate" type="date" class="form-control tabular" :aria-label="'Month ' + (idx + 1) + ' due date'" @input="store.onScheduleCellDateInput">
               <input v-model.number="row.expected" type="number" min="0" class="form-control text-end tabular fw-semibold" :aria-label="'Month ' + (idx + 1) + ' amount'" @input="store.onScheduleCellAmountInput">

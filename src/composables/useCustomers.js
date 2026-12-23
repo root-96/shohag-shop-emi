@@ -1,8 +1,11 @@
 import { computed, ref } from 'vue'
+import { normalizeBdPhone } from '../utils/format.js'
 import {
   computeCustomerLedger,
   computeDashboardMetrics,
-  matchesCustomerFilter
+  matchesCustomerFilter,
+  statusBadgeClass,
+  statusBadgeText
 } from '../utils/ledger.js'
 
 export function createCustomersStore({
@@ -20,7 +23,15 @@ export function createCustomersStore({
   const sortBy = ref('priority')
 
   const ledgers = computed(() =>
-    activeCustomers.value.map((c) => computeCustomerLedger(c, activePayments.value, today.value))
+    activeCustomers.value.map((c) => {
+      const ledger = computeCustomerLedger(c, activePayments.value, today.value)
+      return {
+        ...ledger,
+        phoneInfo: normalizeBdPhone(c.phone),
+        badgeClass: statusBadgeClass(ledger),
+        badgeText: statusBadgeText(ledger)
+      }
+    })
   )
   const metrics = computed(() =>
     computeDashboardMetrics(ledgers.value, activePayments.value, today.value)

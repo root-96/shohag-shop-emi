@@ -1,9 +1,9 @@
 <script setup>
-import { ref } from 'vue'
+import { useTemplateRef } from 'vue'
 import { useAppStore } from '../composables/useAppStore.js'
 
 const store = useAppStore()
-const importFileRef = ref(null)
+const importFileRef = useTemplateRef('importFileRef')
 const themeOptions = [
   { value: 'light', label: 'Light' },
   { value: 'dark', label: 'Dark' },

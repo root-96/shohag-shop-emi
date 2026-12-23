@@ -1,12 +1,12 @@
 <script setup>
-import { ref } from 'vue'
-import Chart from 'chart.js/auto'
+import { useTemplateRef } from 'vue'
+import Chart from '../../utils/chartInit.js'
 import { useAppStore } from '../../composables/useAppStore.js'
 import { destroyChart, useChartLifecycle } from '../../composables/useChart.js'
 import { getChartCommon } from '../../utils/chartHelpers.js'
 
 const store = useAppStore()
-const healthChartRef = ref(null)
+const healthChartRef = useTemplateRef('healthChartRef')
 let healthChart = null
 
 function destroyHealthChart() {

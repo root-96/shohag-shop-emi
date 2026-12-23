@@ -148,10 +148,10 @@ const store = useAppStore()
                   >
                     {{ item.customer.name }}
                   </button>
-                  <span class="status-pill card-only-badge" :class="store.statusBadgeClass(item)">{{ store.statusBadgeText(item) }}</span>
+                  <span class="status-pill card-only-badge" :class="item.badgeClass">{{ item.badgeText }}</span>
                 </div>
                 <div v-if="item.customer.phone" class="small fw-normal tabular" style="color: var(--ink-muted);">
-                  {{ store.phoneInfo(item.customer.phone)?.display || item.customer.phone }}
+                  {{ item.phoneInfo?.display || item.customer.phone }}
                 </div>
               </th>
               <td data-label="Item">
@@ -166,7 +166,7 @@ const store = useAppStore()
                 </button>
               </td>
               <td data-label="Status" class="status-col">
-                <span class="status-pill" :class="store.statusBadgeClass(item)">{{ store.statusBadgeText(item) }}</span>
+                <span class="status-pill" :class="item.badgeClass">{{ item.badgeText }}</span>
               </td>
               <td data-label="Next Due" class="num">
                 <template v-if="item.nextDue">
@@ -191,8 +191,8 @@ const store = useAppStore()
                     <i class="bi bi-cash-coin me-1" aria-hidden="true"></i>Collect
                   </button>
                   <a
-                    v-if="store.phoneInfo(item.customer.phone)"
-                    :href="'tel:' + store.phoneInfo(item.customer.phone).tel"
+                    v-if="item.phoneInfo"
+                    :href="'tel:' + item.phoneInfo.tel"
                     class="btn btn-sm btn-outline-secondary"
                     :aria-label="'Call ' + item.customer.name"
                     title="Call"
@@ -200,7 +200,7 @@ const store = useAppStore()
                     <i class="bi bi-telephone" aria-hidden="true"></i>
                   </a>
                   <a
-                    v-if="store.phoneInfo(item.customer.phone) && item.remainingDue > 0"
+                    v-if="item.phoneInfo && item.remainingDue > 0"
                     :href="store.whatsAppReminderUrl(item)"
                     target="_blank"
                     rel="noopener noreferrer"

@@ -1,13 +1,13 @@
 <script setup>
-import { ref } from 'vue'
-import Chart from 'chart.js/auto'
+import { useTemplateRef } from 'vue'
+import Chart from '../../utils/chartInit.js'
 import { useAppStore } from '../../composables/useAppStore.js'
 import { destroyChart, useChartLifecycle } from '../../composables/useChart.js'
 import { getChartCommon } from '../../utils/chartHelpers.js'
 import { formatCompactTaka, formatTaka } from '../../utils/format.js'
 
 const store = useAppStore()
-const agingChartRef = ref(null)
+const agingChartRef = useTemplateRef('agingChartRef')
 let agingChart = null
 
 function destroyAgingChart() {

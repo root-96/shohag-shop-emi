@@ -1,5 +1,5 @@
 <script setup>
-import { defineAsyncComponent, onMounted, ref, watch } from 'vue'
+import { defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useAppStore } from './composables/useAppStore.js'
 import { STORAGE_KEYS } from './utils/constants.js'
 import PinLockScreen from './components/PinLockScreen.vue'
@@ -49,61 +49,73 @@ function setupDialogLightDismissFallback() {
   })
 }
 
+const onDarkMqlChange = (e) => {
+  store.systemTheme.value = e.matches ? 'dark' : 'light'
+  store.applyThemeToDom(store.themeMode.value)
+}
+
+const onStorageEvent = (e) => {
+  if (e.key === STORAGE_KEYS.THEME) {
+    const nextMode = e.newValue === 'light' || e.newValue === 'dark' ? e.newValue : 'system'
+    store.themeMode.value = nextMode
+    store.applyThemeToDom(nextMode)
+  }
+}
+
+const onWheelNumberBlur = () => {
+  const el = document.activeElement
+  if (el && el.tagName === 'INPUT' && el.type === 'number') el.blur()
+}
+
+const onBeforeInstallPrompt = (e) => {
+  e.preventDefault()
+  window.__deferredInstallPrompt = e
+  store.canInstall.value = true
+  store.maybeShowFirstTimeInstallPopup(600)
+}
+
+const onAppInstalled = () => {
+  store.canInstall.value = false
+  window.__deferredInstallPrompt = null
+  store.markInstallPromptSeen()
+  store.closeDialog('install')
+}
+
+const onVisibilityChange = () => {
+  if (document.visibilityState === 'visible') store.refreshTodayDate()
+}
+
+const onOnline = () => {
+  store.isOnline.value = true
+  if (store.isUnlocked.value && store.appMode.value === 'live' && store.settings.sheetUrl) {
+    store.syncNow(false)
+  }
+}
+
+const onOffline = () => {
+  store.isOnline.value = false
+}
+
+const onHashChange = () => {
+  if (store.isUnlocked.value) store.checkUrlHashImport()
+}
+
 onMounted(async () => {
   setupDialogLightDismissFallback()
 
   if (store.darkMql) {
-    store.darkMql.addEventListener('change', (e) => {
-      store.systemTheme.value = e.matches ? 'dark' : 'light'
-      store.applyThemeToDom(store.themeMode.value)
-    })
+    store.darkMql.addEventListener('change', onDarkMqlChange)
   }
 
-  window.addEventListener('storage', (e) => {
-    if (e.key === STORAGE_KEYS.THEME) {
-      const nextMode = e.newValue === 'light' || e.newValue === 'dark' ? e.newValue : 'system'
-      store.themeMode.value = nextMode
-      store.applyThemeToDom(nextMode)
-    }
-  })
-
-  document.addEventListener(
-    'wheel',
-    () => {
-      const el = document.activeElement
-      if (el && el.tagName === 'INPUT' && el.type === 'number') el.blur()
-    },
-    { passive: true }
-  )
-
-  window.addEventListener('beforeinstallprompt', (e) => {
-    e.preventDefault()
-    window.__deferredInstallPrompt = e
-    store.canInstall.value = true
-    store.maybeShowFirstTimeInstallPopup(600)
-  })
-
-  window.addEventListener('appinstalled', () => {
-    store.canInstall.value = false
-    window.__deferredInstallPrompt = null
-    store.markInstallPromptSeen()
-    store.closeDialog('install')
-  })
-
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') store.refreshTodayDate()
-  })
+  window.addEventListener('storage', onStorageEvent)
+  document.addEventListener('wheel', onWheelNumberBlur, { passive: true })
+  window.addEventListener('beforeinstallprompt', onBeforeInstallPrompt)
+  window.addEventListener('appinstalled', onAppInstalled)
+  document.addEventListener('visibilitychange', onVisibilityChange)
   window.addEventListener('focus', store.refreshTodayDate)
-
-  window.addEventListener('online', () => {
-    store.isOnline.value = true
-    if (store.isUnlocked.value && store.appMode.value === 'live' && store.settings.sheetUrl) {
-      store.syncNow(false)
-    }
-  })
-  window.addEventListener('offline', () => {
-    store.isOnline.value = false
-  })
+  window.addEventListener('online', onOnline)
+  window.addEventListener('offline', onOffline)
+  window.addEventListener('hashchange', onHashChange)
 
   if (store.isUnlocked.value && store.appMode.value === 'live' && store.settings.sheetUrl) {
     store.loadingLive.value = true
@@ -117,12 +129,23 @@ onMounted(async () => {
   if (store.isUnlocked.value) {
     if (window.__deferredInstallPrompt) store.maybeShowFirstTimeInstallPopup(600)
     else if (store.isIosBrowser && !store.isRunningStandalone()) store.maybeShowFirstTimeInstallPopup(1200)
+    store.checkUrlHashImport()
   }
+})
 
-  window.addEventListener('hashchange', () => {
-    if (store.isUnlocked.value) store.checkUrlHashImport()
-  })
-  if (store.isUnlocked.value) store.checkUrlHashImport()
+onBeforeUnmount(() => {
+  if (store.darkMql) {
+    store.darkMql.removeEventListener('change', onDarkMqlChange)
+  }
+  window.removeEventListener('storage', onStorageEvent)
+  document.removeEventListener('wheel', onWheelNumberBlur)
+  window.removeEventListener('beforeinstallprompt', onBeforeInstallPrompt)
+  window.removeEventListener('appinstalled', onAppInstalled)
+  document.removeEventListener('visibilitychange', onVisibilityChange)
+  window.removeEventListener('focus', store.refreshTodayDate)
+  window.removeEventListener('online', onOnline)
+  window.removeEventListener('offline', onOffline)
+  window.removeEventListener('hashchange', onHashChange)
 })
 </script>
 
