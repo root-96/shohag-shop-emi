@@ -43,6 +43,7 @@ const store = useAppStore()
             type="text"
             inputmode="decimal"
             class="form-control form-control-lg fw-bold tabular"
+            :class="{ 'input-dirty': store.isPaymentFieldDirty('amount'), 'input-zero': store.isZeroValue(store.paymentForm.amount) }"
             required
             :aria-invalid="store.paymentError.value ? 'true' : null"
             :aria-describedby="store.paymentError.value ? 'payAmountErr' : null"
@@ -79,12 +80,12 @@ const store = useAppStore()
 
         <div class="mb-3">
           <label for="payDate" class="form-label fw-semibold small mb-1">Payment date</label>
-          <input id="payDate" v-model="store.paymentForm.paymentDate" type="date" class="form-control tabular" required>
+          <input id="payDate" v-model="store.paymentForm.paymentDate" type="date" class="form-control tabular" :class="{ 'input-dirty': store.isPaymentFieldDirty('paymentDate') }" required>
         </div>
 
         <div class="mb-3">
           <label for="payNote" class="form-label fw-semibold small mb-1">Note (optional)</label>
-          <input id="payNote" v-model="store.paymentForm.note" type="text" class="form-control" placeholder="e.g. Partial payment">
+          <input id="payNote" v-model="store.paymentForm.note" type="text" class="form-control" :class="{ 'input-dirty': store.isPaymentFieldDirty('note') }" placeholder="e.g. Partial payment">
         </div>
 
         <div class="p-2 px-3 rounded-3 d-flex justify-content-between align-items-center small mb-2" style="background-color: var(--accent-soft);">

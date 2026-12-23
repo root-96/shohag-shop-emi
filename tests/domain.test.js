@@ -5,6 +5,7 @@ import { addDaysIso, addMonthsIso, daysBetweenIso, formatShortDate, parseIsoDate
 import {
   formatCompactTaka,
   getCustomerTotalEmiPrice,
+  isZeroValue,
   normalizeBdPhone
 } from '../src/utils/format.js'
 import { decodeEmiCode, encodeEmiCode } from '../src/utils/emiCode.js'
@@ -224,6 +225,20 @@ describe('Passbook text, total EMI price, filename & privacy invariants', () => 
     expect(formatCompactTaka(12500)).toBe('13k')
     expect(formatCompactTaka(123435)).toBe('1.2L')
     expect(formatCompactTaka(1250000)).toBe('13L')
+  })
+
+  it('detects numeric zero values without flagging empty strings or non-zero numbers', () => {
+    expect(isZeroValue(0)).toBe(true)
+    expect(isZeroValue('0')).toBe(true)
+    expect(isZeroValue('0.00')).toBe(true)
+    expect(isZeroValue('৳ 0')).toBe(true)
+    expect(isZeroValue('')).toBe(false)
+    expect(isZeroValue('   ')).toBe(false)
+    expect(isZeroValue(null)).toBe(false)
+    expect(isZeroValue(undefined)).toBe(false)
+    expect(isZeroValue(100)).toBe(false)
+    expect(isZeroValue('12.5')).toBe(false)
+    expect(isZeroValue('abc')).toBe(false)
   })
 })
 

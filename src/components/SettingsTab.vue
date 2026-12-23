@@ -20,11 +20,11 @@ const themeOptions = [
           <div class="row g-2 mb-3">
             <div class="col-7">
               <label for="prefShopName" class="form-label small fw-semibold mb-1">Shop name</label>
-              <input id="prefShopName" v-model="store.settingsDraft.shopName" type="text" class="form-control">
+              <input id="prefShopName" v-model="store.settingsDraft.shopName" type="text" class="form-control" :class="{ 'input-dirty': store.isSettingsFieldDirty('shopName') }">
             </div>
             <div class="col-5">
               <label for="prefDefaultLmonth" class="form-label small fw-semibold mb-1">Default last %</label>
-              <input id="prefDefaultLmonth" v-model.number="store.settingsDraft.defaultLmonthPct" type="number" min="0" max="100" class="form-control tabular">
+              <input id="prefDefaultLmonth" v-model.number="store.settingsDraft.defaultLmonthPct" type="number" min="0" max="100" class="form-control tabular" :class="{ 'input-dirty': store.isSettingsFieldDirty('defaultLmonthPct'), 'input-zero': store.isZeroValue(store.settingsDraft.defaultLmonthPct) }">
             </div>
           </div>
           <button type="button" class="btn btn-sm btn-accent mb-3" :disabled="store.saving.value" @click="store.saveShopPreferences">
@@ -143,6 +143,7 @@ const themeOptions = [
                 spellcheck="false"
                 autocapitalize="none"
                 class="form-control form-control-sm tabular"
+                :class="{ 'input-dirty': Boolean(store.newAppPin.value) }"
                 placeholder="New 4-8 digit PIN"
                 required
               >

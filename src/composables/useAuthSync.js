@@ -535,9 +535,23 @@ export function createAuthSyncStore({
     reader.readAsText(file)
   }
 
+  function isSettingsFieldDirty(field) {
+    if (field === 'defaultLmonthPct') {
+      const cur = settingsDraft.defaultLmonthPct
+      const base = settings.defaultLmonthPct
+      const curEmpty = cur === '' || cur === null || cur === undefined
+      const baseEmpty = base === '' || base === null || base === undefined
+      if (curEmpty && baseEmpty) return false
+      if (curEmpty || baseEmpty) return true
+      return Number(cur) !== Number(base)
+    }
+    return String(settingsDraft[field] ?? '').trim() !== String(settings[field] ?? '').trim()
+  }
+
   return {
     settings,
     settingsDraft,
+    isSettingsFieldDirty,
     showPin,
     appMode,
     modeLabel,

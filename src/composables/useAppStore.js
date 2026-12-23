@@ -14,6 +14,7 @@ import {
   formatCompactTaka,
   formatTaka,
   getCustomerTotalEmiPrice,
+  isZeroValue,
   normalizeBdPhone
 } from '../utils/format.js'
 import { statusBadgeClass, statusBadgeText } from '../utils/ledger.js'
@@ -174,6 +175,7 @@ export function useAppStore() {
     formatCompactTaka,
     formatShortDate,
     getCustomerTotalEmiPrice,
+    isZeroValue,
     phoneInfo,
     statusBadgeClass,
     statusBadgeText,

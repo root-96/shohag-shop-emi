@@ -36,6 +36,35 @@ export function createPaymentsStore({
     note: '',
     openReceipt: false
   })
+  const paymentBaseline = reactive({
+    amount: '',
+    paymentDate: '',
+    note: ''
+  })
+
+  function capturePaymentBaseline() {
+    paymentBaseline.amount = paymentForm.amount
+    paymentBaseline.paymentDate = paymentForm.paymentDate
+    paymentBaseline.note = paymentForm.note
+  }
+
+  function isPaymentFieldDirty(field) {
+    if (field === 'amount') {
+      const curStr = paymentForm.amount === '' || paymentForm.amount === null || paymentForm.amount === undefined
+        ? ''
+        : String(paymentForm.amount).trim()
+      const baseStr = paymentBaseline.amount === '' || paymentBaseline.amount === null || paymentBaseline.amount === undefined
+        ? ''
+        : String(paymentBaseline.amount).trim()
+      if (!curStr && !baseStr) return false
+      if (!curStr || !baseStr) return true
+      return parseNumInput(curStr) !== parseNumInput(baseStr)
+    }
+    if (field === 'paymentDate') {
+      return String(paymentForm.paymentDate || '') !== String(paymentBaseline.paymentDate || '')
+    }
+    return String(paymentForm.note || '').trim() !== String(paymentBaseline.note || '').trim()
+  }
   const paymentError = ref('')
   const confirmDeletePaymentId = ref(null)
 
@@ -177,6 +206,7 @@ export function createPaymentsStore({
     paymentForm.note = ''
     paymentForm.openReceipt = false
     paymentError.value = ''
+    capturePaymentBaseline()
     dialogRefs.payment?.showModal()
     resetDialogScroll(dialogRefs.payment)
     nextTick(() => inputRefs.payAmount?.focus())
@@ -195,6 +225,7 @@ export function createPaymentsStore({
     paymentForm.note = payment.note || ''
     paymentForm.openReceipt = false
     paymentError.value = ''
+    capturePaymentBaseline()
     dialogRefs.payment?.showModal()
     resetDialogScroll(dialogRefs.payment)
     nextTick(() => inputRefs.payAmount?.focus())
@@ -274,6 +305,7 @@ export function createPaymentsStore({
     paymentTargetId,
     paymentForm,
     paymentError,
+    isPaymentFieldDirty,
     paymentTargetLedger,
     previewRemainingAfterPayment,
     confirmDeletePaymentId,

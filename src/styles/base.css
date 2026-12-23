@@ -26,6 +26,10 @@
   --bar-muted: light-dark(#0369A1, rgba(255, 255, 255, 0.88));
   --bar-border: light-dark(#BAE6FD, rgba(255, 255, 255, 0.18));
   --shadow-color: light-dark(rgba(15, 35, 58, 0.05), rgba(0, 0, 0, 0.18));
+  --input-zero-ink: light-dark(#6E7781, #9BA6B5);
+  --dirty-bg: light-dark(#FEF3C7, #3B270C);
+  --dirty-border: light-dark(#D97706, #F59E0B);
+  --dirty-ink: light-dark(#78350F, #FDE68A);
 }
 
 :root:has(> head > meta[name="color-scheme"][content="dark"]) {
@@ -562,9 +566,65 @@ textarea {
   font-size: max(1rem, 1em);
 }
 
-.form-control[aria-invalid="true"] {
+input[type="number"],
+input[inputmode="decimal"],
+input[inputmode="numeric"]:not(.pin-input) {
+  text-align: left;
+}
+
+/* Unsaved dirty-input highlight (placed before [aria-invalid="true"] so error red wins) */
+.form-control.input-dirty,
+.form-select.input-dirty,
+textarea.form-control.input-dirty,
+[data-bs-theme="dark"] .form-control.input-dirty,
+[data-bs-theme="dark"] .form-select.input-dirty,
+[data-bs-theme="dark"] textarea.form-control.input-dirty {
+  background-color: var(--dirty-bg);
+  border-color: var(--dirty-border);
+  color: var(--dirty-ink);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--dirty-border) 35%, transparent);
+}
+
+.form-control.input-dirty:focus,
+.form-select.input-dirty:focus,
+textarea.form-control.input-dirty:focus,
+[data-bs-theme="dark"] .form-control.input-dirty:focus,
+[data-bs-theme="dark"] .form-select.input-dirty:focus,
+[data-bs-theme="dark"] textarea.form-control.input-dirty:focus {
+  background-color: var(--dirty-bg);
+  border-color: var(--dirty-border);
+  color: var(--dirty-ink);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--dirty-border) 35%, transparent);
+}
+
+.form-check-input.input-dirty {
+  border-color: var(--dirty-border);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--dirty-border) 40%, transparent);
+}
+
+/* Zero-value muted gray text (wins over dirty ink while keeping amber background) */
+.form-control.input-zero,
+[data-bs-theme="dark"] .form-control.input-zero,
+.form-control.input-zero:focus,
+[data-bs-theme="dark"] .form-control.input-zero:focus,
+.form-control.input-dirty.input-zero,
+[data-bs-theme="dark"] .form-control.input-dirty.input-zero,
+.form-control.input-dirty.input-zero:focus,
+[data-bs-theme="dark"] .form-control.input-dirty.input-zero:focus {
+  color: var(--input-zero-ink);
+}
+
+.form-control[aria-invalid="true"],
+.form-control[aria-invalid="true"]:focus,
+.form-control.input-dirty[aria-invalid="true"],
+.form-control.input-dirty[aria-invalid="true"]:focus,
+[data-bs-theme="dark"] .form-control[aria-invalid="true"],
+[data-bs-theme="dark"] .form-control[aria-invalid="true"]:focus,
+[data-bs-theme="dark"] .form-control.input-dirty[aria-invalid="true"],
+[data-bs-theme="dark"] .form-control.input-dirty[aria-invalid="true"]:focus {
   border-color: var(--danger-ink);
   background-color: var(--danger-soft);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger-ink) 25%, transparent);
 }
 
 .field-error {

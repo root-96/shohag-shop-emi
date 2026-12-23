@@ -19,6 +19,15 @@ export function parseNumInput(val) {
   return Number.isFinite(n) ? n : 0
 }
 
+export function isZeroValue(val) {
+  if (val === '' || val === null || val === undefined) return false
+  if (typeof val === 'number') return val === 0
+  const cleaned = String(val).replace(/[,\s৳]/g, '').trim()
+  if (!cleaned) return false
+  const n = Number(cleaned)
+  return Number.isFinite(n) && n === 0
+}
+
 export function generateId(prefix) {
   if (typeof crypto !== 'undefined' && crypto.randomUUID) {
     return `${prefix}_${crypto.randomUUID().slice(0, 12)}`

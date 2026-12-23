@@ -55,6 +55,76 @@ export function createCustomerFormStore({
     planLocked: true
   })
   const customerErrors = reactive({ name: '', product: '', totalDue: '', schedule: '' })
+  const customerBaseline = reactive({
+    name: '',
+    phone: '',
+    product: '',
+    address: '',
+    notes: '',
+    buyingPrice: '',
+    marketPrice: '',
+    downPayment: '',
+    interestRate: '',
+    totalDue: '',
+    months: 6,
+    lmonthPct: 75,
+    saleDate: '',
+    firstDueDate: '',
+    scheduleRows: []
+  })
+
+  function captureCustomerBaseline() {
+    customerBaseline.name = customerForm.name
+    customerBaseline.phone = customerForm.phone
+    customerBaseline.product = customerForm.product
+    customerBaseline.address = customerForm.address
+    customerBaseline.notes = customerForm.notes
+    customerBaseline.buyingPrice = customerForm.buyingPrice
+    customerBaseline.marketPrice = customerForm.marketPrice
+    customerBaseline.downPayment = customerForm.downPayment
+    customerBaseline.interestRate = customerForm.interestRate
+    customerBaseline.totalDue = customerForm.totalDue
+    customerBaseline.months = customerForm.months
+    customerBaseline.lmonthPct = customerForm.lmonthPct
+    customerBaseline.saleDate = customerForm.saleDate
+    customerBaseline.firstDueDate = customerForm.firstDueDate
+    customerBaseline.scheduleRows = customerForm.scheduleRows.map((r) => ({
+      dueDate: r.dueDate,
+      expected: Number(r.expected) || 0
+    }))
+  }
+
+  const CUSTOMER_NUMERIC_FIELDS = new Set([
+    'buyingPrice',
+    'marketPrice',
+    'downPayment',
+    'interestRate',
+    'totalDue',
+    'months',
+    'lmonthPct'
+  ])
+
+  function isCustomerFieldDirty(field) {
+    const cur = customerForm[field]
+    const base = customerBaseline[field]
+    if (CUSTOMER_NUMERIC_FIELDS.has(field)) {
+      const curStr = cur === '' || cur === null || cur === undefined ? '' : String(cur).trim()
+      const baseStr = base === '' || base === null || base === undefined ? '' : String(base).trim()
+      if (!curStr && !baseStr) return false
+      if (!curStr || !baseStr) return true
+      return parseNumInput(curStr) !== parseNumInput(baseStr)
+    }
+    return String(cur ?? '').trim() !== String(base ?? '').trim()
+  }
+
+  function isScheduleRowFieldDirty(idx, field) {
+    const cur = customerForm.scheduleRows[idx]
+    const base = customerBaseline.scheduleRows[idx]
+    if (!cur) return false
+    if (!base) return true
+    if (field === 'dueDate') return String(cur.dueDate || '') !== String(base.dueDate || '')
+    return (Number(cur.expected) || 0) !== (Number(base.expected) || 0)
+  }
 
   const previewTotalDue = computed(() => Math.max(0, Math.round(parseNumInput(customerForm.totalDue))))
 
@@ -317,6 +387,7 @@ export function createCustomerFormStore({
       planLocked: true
     })
     syncScheduleRowsFromParams()
+    captureCustomerBaseline()
     customerErrors.name = ''
     customerErrors.product = ''
     customerErrors.totalDue = ''
@@ -396,6 +467,7 @@ export function createCustomerFormStore({
       importSuccess: '',
       planLocked: true
     })
+    captureCustomerBaseline()
     customerErrors.name = ''
     customerErrors.product = ''
     customerErrors.totalDue = ''
@@ -536,6 +608,8 @@ export function createCustomerFormStore({
   return {
     customerForm,
     customerErrors,
+    isCustomerFieldDirty,
+    isScheduleRowFieldDirty,
     previewTotalDue,
     previewBuyingProfit,
     previewScheduleSummary,

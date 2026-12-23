@@ -125,4 +125,49 @@ describe('Customer form EMI import & schedule date behavior', () => {
       expect(Object.keys(row).sort()).toEqual(['dueDate', 'expected'])
     }
   })
+
+  it('tracks customer form and schedule row dirty state against baseline for new and edit dialogs', async () => {
+    const { store } = makeCustomerFormHarness()
+    store.openNewCustomerDialog()
+    expect(store.isCustomerFieldDirty('name')).toBe(false)
+    expect(store.isCustomerFieldDirty('totalDue')).toBe(false)
+    expect(store.isScheduleRowFieldDirty(0, 'expected')).toBe(false)
+
+    store.customerForm.name = 'Karim'
+    expect(store.isCustomerFieldDirty('name')).toBe(true)
+    store.customerForm.name = ''
+    expect(store.isCustomerFieldDirty('name')).toBe(false)
+
+    store.openEditCustomerDialog({
+      id: 'c1',
+      name: 'Rahim',
+      phone: '01712345678',
+      product: 'TV',
+      address: '',
+      notes: '',
+      buyingPrice: 18000,
+      marketPrice: 22000,
+      downPayment: 2000,
+      interestRate: 10,
+      totalDue: 22000,
+      months: 4,
+      lmonthPct: 75,
+      saleDate: '2026-10-01',
+      firstDueDate: '2026-11-01'
+    })
+    expect(store.isCustomerFieldDirty('name')).toBe(false)
+    expect(store.isCustomerFieldDirty('buyingPrice')).toBe(false)
+    expect(store.isScheduleRowFieldDirty(0, 'expected')).toBe(false)
+
+    store.customerForm.buyingPrice = '18500'
+    expect(store.isCustomerFieldDirty('buyingPrice')).toBe(true)
+    store.customerForm.buyingPrice = '18000'
+    expect(store.isCustomerFieldDirty('buyingPrice')).toBe(false)
+
+    const origExpected = store.customerForm.scheduleRows[0].expected
+    store.customerForm.scheduleRows[0].expected = origExpected + 100
+    expect(store.isScheduleRowFieldDirty(0, 'expected')).toBe(true)
+    store.customerForm.scheduleRows[0].expected = origExpected
+    expect(store.isScheduleRowFieldDirty(0, 'expected')).toBe(false)
+  })
 })

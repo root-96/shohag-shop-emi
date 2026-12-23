@@ -44,6 +44,7 @@ const store = useAppStore()
                 v-model.trim="store.customerForm.importCodeText"
                 type="text"
                 class="form-control"
+                :class="{ 'input-dirty': Boolean(store.customerForm.importCodeText) }"
                 placeholder="Paste EMI1:... code here"
                 aria-label="Paste EMI code"
                 autocorrect="off"
@@ -69,6 +70,7 @@ const store = useAppStore()
             v-model="store.customerForm.name"
             type="text"
             class="form-control"
+            :class="{ 'input-dirty': store.isCustomerFieldDirty('name') }"
             autocomplete="name"
             required
             :aria-invalid="store.customerErrors.name ? 'true' : null"
@@ -82,7 +84,7 @@ const store = useAppStore()
         <div class="row g-2 mb-3">
           <div class="col-12 col-sm-6">
             <label for="custPhone" class="form-label fw-semibold small mb-1">Phone / WhatsApp</label>
-            <input id="custPhone" v-model="store.customerForm.phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="017XXXXXXXX" class="form-control tabular">
+            <input id="custPhone" v-model="store.customerForm.phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="017XXXXXXXX" class="form-control tabular" :class="{ 'input-dirty': store.isCustomerFieldDirty('phone') }">
           </div>
           <div class="col-12 col-sm-6">
             <label for="custProduct" class="form-label fw-semibold small mb-1">
@@ -95,6 +97,7 @@ const store = useAppStore()
               type="text"
               placeholder="e.g. Walton Fridge 215L"
               class="form-control"
+              :class="{ 'input-dirty': store.isCustomerFieldDirty('product') }"
               required
               :aria-invalid="store.customerErrors.product ? 'true' : null"
               :aria-describedby="store.customerErrors.product ? 'custProductErr' : null"
@@ -121,6 +124,7 @@ const store = useAppStore()
             type="text"
             inputmode="decimal"
             class="form-control form-control-sm tabular"
+            :class="{ 'input-dirty': store.isCustomerFieldDirty('buyingPrice'), 'input-zero': store.isZeroValue(store.customerForm.buyingPrice) }"
             placeholder="e.g. 24000 (your purchase cost — hidden from passbook)"
           >
           <div v-if="store.customerForm.id && !(Number(store.customerForm.buyingPrice) > 0)" class="small mt-1 fw-semibold" style="color: var(--warn-ink);">
@@ -161,15 +165,15 @@ const store = useAppStore()
                 <div class="row g-2">
                   <div class="col-4">
                     <label for="calcMarket" class="form-label small mb-1">Market (৳)</label>
-                    <input id="calcMarket" v-model="store.customerForm.marketPrice" type="text" inputmode="decimal" class="form-control form-control-sm tabular" placeholder="0">
+                    <input id="calcMarket" v-model="store.customerForm.marketPrice" type="text" inputmode="decimal" class="form-control form-control-sm tabular" :class="{ 'input-dirty': store.isCustomerFieldDirty('marketPrice'), 'input-zero': store.isZeroValue(store.customerForm.marketPrice) }" placeholder="0">
                   </div>
                   <div class="col-4">
                     <label for="calcDown" class="form-label small mb-1">Down (৳)</label>
-                    <input id="calcDown" v-model="store.customerForm.downPayment" type="text" inputmode="decimal" class="form-control form-control-sm tabular" placeholder="0">
+                    <input id="calcDown" v-model="store.customerForm.downPayment" type="text" inputmode="decimal" class="form-control form-control-sm tabular" :class="{ 'input-dirty': store.isCustomerFieldDirty('downPayment'), 'input-zero': store.isZeroValue(store.customerForm.downPayment) }" placeholder="0">
                   </div>
                   <div class="col-4">
                     <label for="calcRate" class="form-label small mb-1">Rate (%)</label>
-                    <input id="calcRate" v-model="store.customerForm.interestRate" type="text" inputmode="decimal" class="form-control form-control-sm tabular" placeholder="0">
+                    <input id="calcRate" v-model="store.customerForm.interestRate" type="text" inputmode="decimal" class="form-control form-control-sm tabular" :class="{ 'input-dirty': store.isCustomerFieldDirty('interestRate'), 'input-zero': store.isZeroValue(store.customerForm.interestRate) }" placeholder="0">
                   </div>
                   <div class="col-12 d-flex justify-content-between align-items-center pt-1">
                     <span class="small" style="color: var(--ink-muted);">Reference fields are saved with customer</span>
@@ -195,6 +199,7 @@ const store = useAppStore()
                   type="text"
                   inputmode="decimal"
                   class="form-control tabular fw-bold"
+                  :class="{ 'input-dirty': store.isCustomerFieldDirty('totalDue'), 'input-zero': store.isZeroValue(store.customerForm.totalDue) }"
                   required
                   :aria-invalid="store.customerErrors.totalDue ? 'true' : null"
                   :aria-describedby="store.customerErrors.totalDue ? 'custTotalDueErr' : null"
@@ -207,11 +212,11 @@ const store = useAppStore()
               <div class="row g-2">
                 <div class="col-6">
                   <label for="custMonths" class="form-label fw-semibold small mb-1">Installment months</label>
-                  <input id="custMonths" v-model.number="store.customerForm.months" type="number" min="1" max="24" class="form-control tabular">
+                  <input id="custMonths" v-model.number="store.customerForm.months" type="number" min="1" max="24" class="form-control tabular" :class="{ 'input-dirty': store.isCustomerFieldDirty('months'), 'input-zero': store.isZeroValue(store.customerForm.months) }">
                 </div>
                 <div class="col-6">
                   <label for="custLmonth" class="form-label fw-semibold small mb-1">Last month (%)</label>
-                  <input id="custLmonth" v-model.number="store.customerForm.lmonthPct" type="number" min="0" max="100" class="form-control tabular">
+                  <input id="custLmonth" v-model.number="store.customerForm.lmonthPct" type="number" min="0" max="100" class="form-control tabular" :class="{ 'input-dirty': store.isCustomerFieldDirty('lmonthPct'), 'input-zero': store.isZeroValue(store.customerForm.lmonthPct) }">
                 </div>
                 <div class="col-12">
                   <div class="chip-row">
@@ -271,8 +276,8 @@ const store = useAppStore()
           <div v-if="store.customerForm.showScheduleEditor" class="mt-2 pt-2 border-top" style="border-color: color-mix(in srgb, var(--accent-brand) 22%, transparent) !important;">
             <div v-for="(row, idx) in store.customerForm.scheduleRows" :key="row._key || idx" class="schedule-edit-row">
               <span class="small fw-semibold">Mo {{ idx + 1 }}</span>
-              <input v-model="row.dueDate" type="date" class="form-control tabular" :aria-label="'Month ' + (idx + 1) + ' due date'" @input="store.onScheduleCellDateInput">
-              <input v-model.number="row.expected" type="number" min="0" class="form-control text-end tabular fw-semibold" :aria-label="'Month ' + (idx + 1) + ' amount'" @input="store.onScheduleCellAmountInput">
+              <input v-model="row.dueDate" type="date" class="form-control tabular" :class="{ 'input-dirty': store.isScheduleRowFieldDirty(idx, 'dueDate') }" :aria-label="'Month ' + (idx + 1) + ' due date'" @input="store.onScheduleCellDateInput">
+              <input v-model.number="row.expected" type="number" min="0" class="form-control tabular fw-semibold" :class="{ 'input-dirty': store.isScheduleRowFieldDirty(idx, 'expected'), 'input-zero': store.isZeroValue(row.expected) }" :aria-label="'Month ' + (idx + 1) + ' amount'" @input="store.onScheduleCellAmountInput">
             </div>
             <div class="d-flex justify-content-between align-items-center small fw-bold pt-2 mt-1">
               <span>Schedule total</span>
@@ -284,22 +289,22 @@ const store = useAppStore()
         <div class="row g-2 mb-3">
           <div class="col-6">
             <label for="custSaleDate" class="form-label fw-semibold small mb-1">Sale date</label>
-            <input id="custSaleDate" v-model="store.customerForm.saleDate" type="date" class="form-control tabular" @change="store.onSaleDateChange">
+            <input id="custSaleDate" v-model="store.customerForm.saleDate" type="date" class="form-control tabular" :class="{ 'input-dirty': store.isCustomerFieldDirty('saleDate') }" @change="store.onSaleDateChange">
           </div>
           <div class="col-6">
             <label for="custFirstDue" class="form-label fw-semibold small mb-1">First due date</label>
-            <input id="custFirstDue" v-model="store.customerForm.firstDueDate" type="date" class="form-control tabular" @input="store.customerForm.firstDueTouched = true">
+            <input id="custFirstDue" v-model="store.customerForm.firstDueDate" type="date" class="form-control tabular" :class="{ 'input-dirty': store.isCustomerFieldDirty('firstDueDate') }" @input="store.customerForm.firstDueTouched = true">
           </div>
         </div>
 
         <div class="mb-3">
           <label for="custAddress" class="form-label fw-semibold small mb-1">Address</label>
-          <textarea id="custAddress" v-model="store.customerForm.address" rows="2" class="form-control" autocomplete="street-address" placeholder="Village / Bazar / House"></textarea>
+          <textarea id="custAddress" v-model="store.customerForm.address" rows="2" class="form-control" :class="{ 'input-dirty': store.isCustomerFieldDirty('address') }" autocomplete="street-address" placeholder="Village / Bazar / House"></textarea>
         </div>
 
         <div class="mb-1">
           <label for="custNotes" class="form-label fw-semibold small mb-1">Notes / Guarantor</label>
-          <input id="custNotes" v-model="store.customerForm.notes" type="text" class="form-control" placeholder="Guarantor name, NID or remarks">
+          <input id="custNotes" v-model="store.customerForm.notes" type="text" class="form-control" :class="{ 'input-dirty': store.isCustomerFieldDirty('notes') }" placeholder="Guarantor name, NID or remarks">
         </div>
       </div>
 

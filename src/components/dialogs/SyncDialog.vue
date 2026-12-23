@@ -58,6 +58,7 @@ const store = useAppStore()
             v-model.trim="store.settingsDraft.sheetUrl"
             type="url"
             class="form-control form-control-sm"
+            :class="{ 'input-dirty': store.isSettingsFieldDirty('sheetUrl') }"
             placeholder="https://script.google.com/macros/s/.../exec"
             autocorrect="off"
             autocapitalize="none"
@@ -74,6 +75,7 @@ const store = useAppStore()
               v-model.trim="store.settingsDraft.sheetPin"
               :type="store.showPin.value ? 'text' : 'password'"
               class="form-control"
+              :class="{ 'input-dirty': store.isSettingsFieldDirty('sheetPin') }"
               placeholder="PIN from Settings tab"
               autocomplete="off"
             >

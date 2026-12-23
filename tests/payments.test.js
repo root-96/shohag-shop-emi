@@ -80,4 +80,46 @@ describe('Payments date-range & search filtering', () => {
     expect(s.paymentDatePreset.value).toBe('all')
     expect(s.enrichedPayments.value).toHaveLength(4)
   })
+
+  it('tracks payment dialog field dirty state against baseline and clears on revert', () => {
+    const today = ref('2026-12-17')
+    const ledgers = computed(() => [
+      {
+        customer: { id: 'c1', name: 'Rafiqul Islam', product: 'Walton Fridge', totalDue: 10000 },
+        suggestedAmount: 2000,
+        remainingDue: 8000,
+        totalPaid: 2000
+      }
+    ])
+    const s = createPaymentsStore({
+      today,
+      appMode: ref('demo'),
+      activePayments: ref([]),
+      customerById: computed(() => ({})),
+      ledgers,
+      saving: ref(false),
+      dialogRefs: { payment: { showModal: () => {}, open: true, close: () => {} } },
+      inputRefs: {},
+      resetDialogScroll: () => {},
+      closeDialog: () => {},
+      runLiveMutation: async (_p, commit) => { commit(); return true },
+      showToast: () => {},
+      openReceiptDialog: () => {}
+    })
+
+    s.openPaymentDialog('c1')
+    expect(s.isPaymentFieldDirty('amount')).toBe(false)
+    expect(s.isPaymentFieldDirty('paymentDate')).toBe(false)
+    expect(s.isPaymentFieldDirty('note')).toBe(false)
+
+    s.paymentForm.amount = '2500'
+    s.paymentForm.note = 'Partial'
+    expect(s.isPaymentFieldDirty('amount')).toBe(true)
+    expect(s.isPaymentFieldDirty('note')).toBe(true)
+
+    s.paymentForm.amount = '2000'
+    s.paymentForm.note = ''
+    expect(s.isPaymentFieldDirty('amount')).toBe(false)
+    expect(s.isPaymentFieldDirty('note')).toBe(false)
+  })
 })

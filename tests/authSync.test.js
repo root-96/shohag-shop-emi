@@ -61,4 +61,20 @@ describe('Auth & PIN session lifecycle (demo mode)', () => {
     expect(store.isUnlocked.value).toBe(false)
     expect(closedDialogs).toEqual(['detail', 'customer', 'payment', 'receipt', 'install'])
   })
+
+  it('tracks settingsDraft dirty state and clears after saveShopPreferences', async () => {
+    const { store } = makeAuthHarness('2026-12-23')
+    store.useDemoMode()
+    expect(store.isSettingsFieldDirty('shopName')).toBe(false)
+    expect(store.isSettingsFieldDirty('defaultLmonthPct')).toBe(false)
+
+    store.settingsDraft.shopName = 'Updated Shop'
+    store.settingsDraft.defaultLmonthPct = 50
+    expect(store.isSettingsFieldDirty('shopName')).toBe(true)
+    expect(store.isSettingsFieldDirty('defaultLmonthPct')).toBe(true)
+
+    await store.saveShopPreferences()
+    expect(store.isSettingsFieldDirty('shopName')).toBe(false)
+    expect(store.isSettingsFieldDirty('defaultLmonthPct')).toBe(false)
+  })
 })
